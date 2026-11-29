@@ -2306,6 +2306,8 @@ name = "plume"
 version = "0.6.1"
 dependencies = [
  "fontdb",
+ "gio",
+ "gtk",
  "serde",
  "serde_json",
  "tauri",

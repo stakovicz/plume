@@ -80,6 +80,50 @@ fn launch_file(opened: tauri::State<OpenedAtLaunch>) -> Option<String> {
     opened.0.lock().unwrap().take().or_else(|| std::env::args().skip(1).find(|a| !a.starts_with('-')))
 }
 
+/// GTK 3 ignores the desktop's dark mode (`color-scheme`, read by libadwaita and WebKitGTK), so the title bar and
+/// menu bar stayed light around a dark web view. Read it from the settings portal, which also answers unsandboxed apps,
+/// and follow its changes. No portal, or "no preference": the GTK theme is left as it is.
+#[cfg(target_os = "linux")]
+fn follow_dark_mode() {
+    use gio::prelude::*;
+    use gtk::{glib, prelude::*};
+    // 1 = dark, 2 = light, 0 = no preference; nested in variants (`Read` wraps it twice, `SettingChanged` once)
+    fn scheme(v: &glib::Variant) -> Option<u32> {
+        v.get::<u32>().or_else(|| v.as_variant().and_then(|inner| scheme(&inner)))
+    }
+    fn apply(scheme: Option<u32>) {
+        if let (Some(s @ (1 | 2)), Some(settings)) = (scheme, gtk::Settings::default()) {
+            settings.set_gtk_application_prefer_dark_theme(s == 1);
+        }
+    }
+    let Ok(proxy) = gio::DBusProxy::for_bus_sync(
+        gio::BusType::Session,
+        gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES,
+        None,
+        "org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings",
+        gio::Cancellable::NONE,
+    ) else {
+        return;
+    };
+    // `Read` rather than `ReadOne`: older portals (Ubuntu 22.04) only have `Read`
+    let args = ("org.freedesktop.appearance", "color-scheme").to_variant();
+    if let Ok(reply) = proxy.call_sync("Read", Some(&args), gio::DBusCallFlags::NONE, 1000, gio::Cancellable::NONE) {
+        apply(reply.try_child_value(0).as_ref().and_then(scheme));
+    }
+    proxy.connect_local("g-signal", false, |args| {
+        let name = args.get(2)?.get::<String>().ok()?;
+        let params = args.get(3)?.get::<glib::Variant>().ok()?;
+        let (namespace, key) = (params.try_child_value(0)?.str()?.to_owned(), params.try_child_value(1)?.str()?.to_owned());
+        if name == "SettingChanged" && namespace == "org.freedesktop.appearance" && key == "color-scheme" {
+            apply(params.try_child_value(2).as_ref().and_then(scheme));
+        }
+        None
+    });
+    std::mem::forget(proxy); // listens for the app's whole life
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if std::env::args().any(|a| a == "--mcp") {
@@ -89,6 +133,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenedAtLaunch::default())
         .manage(mcp::Mcp::default())
+        .setup(|_app| {
+            #[cfg(target_os = "linux")]
+            follow_dark_mode();
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_text, write_bytes, launch_file, system_fonts, read_bytes, open_url, mcp::mcp_start, mcp::mcp_stop, mcp::mcp_reply
         ])
