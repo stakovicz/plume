@@ -6,6 +6,10 @@
 
 - **Windows ARM64** : un programme d'installation natif (.exe), en plus de la version x64.
 
+### Corrections
+
+- **Linux** : la barre de titre et la barre de menus suivent le mode sombre du système, comme le reste de la fenêtre.
+
 ## 0.6.1 — 2026-11-24
 
 ### Ajouts
