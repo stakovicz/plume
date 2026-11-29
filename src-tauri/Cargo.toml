@@ -27,7 +27,7 @@ fontdb = "0.24.0"
 
 # already pulled in by tao (same versions): reading the dark mode from the desktop portal
 [target.'cfg(target_os = "linux")'.dependencies]
-gio = "0.18"
+gio = "0.22"
 gtk = "0.18"
 
 
