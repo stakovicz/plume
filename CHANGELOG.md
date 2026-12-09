@@ -9,6 +9,7 @@
 ### Corrections
 
 - **Linux** : la barre de titre et la barre de menus suivent le mode sombre du système, comme le reste de la fenêtre.
+- **Firefox** : le panneau de choix de couleur n'a plus de barre de défilement horizontale ; son contenu suit sa largeur.
 
 ## 0.6.1 — 2026-11-24
 
