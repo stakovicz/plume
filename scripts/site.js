@@ -1,5 +1,5 @@
 // `npm run site`: the presentation site, in _site/ (what GitHub Pages serves, see .github/workflows/pages.yml).
-// site/index.html gets the latest release's download links; docs/ and CHANGELOG.md become HTML pages in the
+// site/index.html (French, the site's root) and site/en/index.html (English, under en/) get the latest release's download links; docs/ and CHANGELOG.md become HTML pages in the
 // site/page.html template; the web editor, already built under BASE_PATH=/plume/app, is copied to app/.
 // Every link between pages is relative, so the site works wherever it is served.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,23 +12,40 @@ const RELEASES = `https://github.com/${REPO}/releases/latest`;
 const SITE = 'https://stakovicz.github.io/plume/';
 const DESCRIPTION = 'Éditeur vectoriel simple, léger, libre et gratuit, pour macOS, Windows, Linux et le navigateur. Sans compte, sans abonnement.';
 
+/** The home page in each language: its source, where it goes in _site, and its words that scripts/site.js writes.
+ *  The docs and the changelog exist in French only. */
+const HOMES = {
+  fr: {
+    source: 'site/index.html', out: 'index.html', description: DESCRIPTION, screenshot: 'img/editeur.webp', newTab: 'nouvel onglet',
+    download: (version, platform, label) => `Télécharger Plume ${version} pour ${platform}, ${label}`, allFiles: 'Voir les fichiers',
+    installer: 'Installateur (.exe)',
+  },
+  en: {
+    source: 'site/en/index.html', out: 'en/index.html', screenshot: 'img/en/editeur.webp', newTab: 'new tab',
+    description: 'Simple, lightweight, free and open-source vector editor for macOS, Windows, Linux and the browser. No account, no subscription.',
+    download: (version, platform, label) => `Download Plume ${version} for ${platform}, ${label}`, allFiles: 'See the files',
+    installer: 'Installer (.exe)',
+  },
+};
+
 /** schema.org description of the app for search engines (JSON-LD), the release's version and date when known.
  *  `<` escaped so nothing in it can close the <script> element. */
-function softwareJSON(release) {
+function softwareJSON(release, lang) {
+  const home = HOMES[lang];
   const data = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'Plume',
-    description: DESCRIPTION,
-    url: SITE,
+    description: home.description,
+    url: SITE + home.out.replace(/index\.html$/, ''),
     applicationCategory: 'DesignApplication',
     operatingSystem: 'macOS, Windows, Linux, Web',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
     license: 'https://opensource.org/licenses/MIT',
     author: { '@type': 'Person', name: 'Stakovicz', url: `https://github.com/${REPO.split('/')[0]}` },
-    inLanguage: 'fr',
+    inLanguage: lang,
     image: `${SITE}img/icon.svg`,
-    screenshot: `${SITE}img/editeur.webp`,
+    screenshot: SITE + home.screenshot,
     softwareHelp: { '@type': 'CreativeWork', url: `${SITE}docs/` },
     releaseNotes: `${SITE}changelog.html`,
     ...(release && { softwareVersion: release.tag_name.replace(/^v/, ''), datePublished: release.published_at.slice(0, 10), downloadUrl: release.html_url }),
@@ -51,9 +68,9 @@ const marked = new Marked({
 const htmlLinks = (html) => html.replace(/href="([^":#]*?)(README)?\.md(#[^"]*)?"/g, (_, path, readme, hash = '') => `href="${path}${readme ? 'index' : ''}.html${hash}"`);
 
 /** Links to GitHub open in a new tab (the site stays open), except file downloads, which would leave an empty one. */
-const githubInNewTab = (html) => html.replace(/<a ([^>]*?)href="(https:\/\/github\.com\/[^"]*)"([^>]*)>(.*?)<\/a>/gs,
+const githubInNewTab = (html, newTab = HOMES.fr.newTab) => html.replace(/<a ([^>]*?)href="(https:\/\/github\.com\/[^"]*)"([^>]*)>(.*?)<\/a>/gs,
   (a, before, url, after, text) => (url.includes('/releases/download/') ? a
-    : `<a ${before}href="${url}"${after} target="_blank" rel="noopener">${text}<span class="visually-hidden"> (nouvel onglet)</span></a>`));
+    : `<a ${before}href="${url}"${after} target="_blank" rel="noopener">${text}<span class="visually-hidden"> (${newTab})</span></a>`));
 
 const template = readFileSync('site/page.html', 'utf8');
 const fill = (s, values) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => {
@@ -114,26 +131,29 @@ async function latestRelease() {
 
 /** Buttons for the assets matching each pattern; one to the releases page when none matches. Their accessible name
  *  says what and for which system (the visible label alone, « Intel », says neither). */
-function buttons(release, platform, kinds) {
+function buttons(release, home, platform, kinds) {
   const items = kinds.flatMap(([label, re]) => {
     const asset = release?.assets.find((a) => re.test(a.name));
-    const name = `Télécharger Plume ${release?.tag_name ?? ''} pour ${platform}, ${label}`;
+    const name = home.download(release?.tag_name ?? '', platform, label);
     return asset ? [`<li><a class="button download" href="${asset.browser_download_url}" aria-label="${name}">${label}</a></li>`] : [];
   });
-  return `<ul>${items.length ? items.join('') : `<li><a class="button download" href="${RELEASES}">Voir les fichiers</a></li>`}</ul>`;
+  return `<ul>${items.length ? items.join('') : `<li><a class="button download" href="${RELEASES}">${home.allFiles}</a></li>`}</ul>`;
 }
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT);
 
 const release = await latestRelease();
-writeFileSync(join(OUT, 'index.html'), githubInNewTab(fill(readFileSync('site/index.html', 'utf8'), {
-  version: release?.tag_name ?? '',
-  jsonld: softwareJSON(release),
-  mac: buttons(release, 'macOS', [['Apple Silicon', /aarch64\.dmg$/], ['Intel', /x64\.dmg$/]]),
-  windows: buttons(release, 'Windows', [['Installateur (.exe)', /x64-setup\.exe$/], ['MSI', /\.msi$/], ['ARM64 (.exe)', /arm64-setup\.exe$/]]),
-  linux: buttons(release, 'Linux', [['AppImage', /\.AppImage$/], ['Debian, Ubuntu (.deb)', /\.deb$/], ['Fedora (.rpm)', /\.rpm$/]]),
-})));
+for (const [lang, home] of Object.entries(HOMES)) {
+  mkdirSync(dirname(join(OUT, home.out)), { recursive: true });
+  writeFileSync(join(OUT, home.out), githubInNewTab(fill(readFileSync(home.source, 'utf8'), {
+    version: release?.tag_name ?? '',
+    jsonld: softwareJSON(release, lang),
+    mac: buttons(release, home, 'macOS', [['Apple Silicon', /aarch64\.dmg$/], ['Intel', /x64\.dmg$/]]),
+    windows: buttons(release, home, 'Windows', [[home.installer, /x64-setup\.exe$/], ['MSI', /\.msi$/], ['ARM64 (.exe)', /arm64-setup\.exe$/]]),
+    linux: buttons(release, home, 'Linux', [['AppImage', /\.AppImage$/], ['Debian, Ubuntu (.deb)', /\.deb$/], ['Fedora (.rpm)', /\.rpm$/]]),
+  }), home.newTab));
+}
 cpSync('site/style.css', join(OUT, 'style.css'));
 cpSync('site/img', join(OUT, 'img'), { recursive: true });
 cpSync('docs/img', join(OUT, 'docs/img'), { recursive: true }); // images of the docs pages
@@ -153,10 +173,15 @@ writeFileSync(join(OUT, '.nojekyll'), ''); // serve _app/ as is
 
 // For search engines: every page. ponytail: no robots.txt, a project site can't have one (it lives at the
 // domain's root, stakovicz.github.io); submit the sitemap in Search Console instead.
-const urls = ['', 'app/', ...pages.map((p) => p.path.replace(/index\.html$/, ''))];
+// The home pages name each other (hreflang), as their <link rel="alternate"> do.
+const homeURL = (home) => SITE + home.out.replace(/index\.html$/, '');
+const alternates = [...Object.entries(HOMES).map(([lang, home]) => [lang, homeURL(home)]), ['x-default', homeURL(HOMES.en)]]
+  .map(([lang, href]) => `\n    <xhtml:link rel="alternate" hreflang="${lang}" href="${href}"/>`).join('');
+const urls = [...Object.values(HOMES).map((home) => [homeURL(home), alternates]), [SITE + 'app/'],
+  ...pages.map((p) => [SITE + p.path.replace(/index\.html$/, '')])];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.map(([u, more = '']) => `  <url><loc>${u}</loc>${more}${more && '\n  '}</url>`).join('\n')}
 </urlset>
 `);
 
@@ -171,6 +196,7 @@ writeFileSync(join(OUT, 'llms.txt'), `# Plume
 Plume dessine en vectoriel (formes, plume, crayon, texte, plans de travail), combine les formes, applique dégradés et
 effets, ouvre et exporte le SVG, et exporte en PDF, PNG et JPG. Licence MIT. Application de bureau pour macOS, Windows et Linux
 (Tauri), version web : ${SITE}app/. Code : https://github.com/${REPO}. Documentation en français.
+Présentation en anglais (English home page) : ${homeURL(HOMES.en)}.
 Plume expose un serveur MCP (stdio : plume --mcp) pour qu'un agent lise et modifie le document ouvert dans la fenêtre :
 ${SITE}docs/guides/mcp.html (outils : ${SITE}docs/reference/mcp.html).
 

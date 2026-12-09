@@ -80,6 +80,8 @@ img, video { max-width: 100%; height: auto; }
 .bar nav a { color: var(--text-2); font-size: 0.95rem; text-decoration: none; }
 .bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
 .bar nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
+/* the other language's page: set apart from the sections */
+.bar nav .lang { padding-left: 1.25rem; border-left: 1px solid var(--border); font-weight: 600; letter-spacing: 0.04em; }
 
 main { padding: 0 1rem; }
 section { max-width: var(--width); margin: 0 auto; padding: 4.5rem 0; }
@@ -148,6 +150,19 @@ h3 { font-size: 1.1rem; margin: 0 0 0.35rem; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 3rem; }
 .split h2 { text-align: left; }
 @media (max-width: 50rem) { .split { grid-template-columns: 1fr; } }
+
+/* A terminal session (AI agents): wide lines scroll, focusable so the keyboard scrolls them too */
+.prompt {
+  min-width: 0;
+  margin: 0;
+  padding: 1.25rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: 0.88rem/1.6 var(--mono);
+}
+.prompt .muted { color: var(--text-2); }
 
 /* Before / after pictures */
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; max-width: 44rem; margin: 0 auto; }
