@@ -1,7 +1,8 @@
 # Documentation de Plume
 
 Plume est un éditeur vectoriel pour macOS, Windows et Linux, qui fonctionne aussi dans un navigateur.
-Quatre parties, chacune pour un besoin différent.
+Quatre parties, chacune pour un besoin différent. Quelques pages existent aussi en anglais :
+[English documentation](en/README.md).
 
 | Vous voulez… | Lisez |
 |---|---|

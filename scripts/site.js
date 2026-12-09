@@ -1,8 +1,9 @@
 // `npm run site`: the presentation site, in _site/ (what GitHub Pages serves, see .github/workflows/pages.yml).
-// site/index.html (French, the site's root) and site/en/index.html (English, under en/) get the latest release's download links; docs/ and CHANGELOG.md become HTML pages in the
-// site/page.html template; the web editor, already built under BASE_PATH=/plume/app, is copied to app/.
+// site/index.html (French, the site's root) and site/en/index.html (English, under en/) get the latest release's download links;
+// docs/ and CHANGELOG.md become HTML pages in the site/page.html template (docs/en/, the pages translated into English,
+// in site/en/page.html); the web editor, already built under BASE_PATH=/plume/app, is copied to app/.
 // Every link between pages is relative, so the site works wherever it is served.
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { Marked } from 'marked';
 
@@ -13,7 +14,7 @@ const SITE = 'https://stakovicz.github.io/plume/';
 const DESCRIPTION = 'Éditeur vectoriel simple, léger, libre et gratuit, pour macOS, Windows, Linux et le navigateur. Sans compte, sans abonnement.';
 
 /** The home page in each language: its source, where it goes in _site, and its words that scripts/site.js writes.
- *  The docs and the changelog exist in French only. */
+ *  The docs are in French; docs/en/ holds a few of them in English (same paths below it). The changelog is French only. */
 const HOMES = {
   fr: {
     source: 'site/index.html', out: 'index.html', description: DESCRIPTION, screenshot: 'img/editeur.webp', newTab: 'nouvel onglet',
@@ -72,7 +73,7 @@ const githubInNewTab = (html, newTab = HOMES.fr.newTab) => html.replace(/<a ([^>
   (a, before, url, after, text) => (url.includes('/releases/download/') ? a
     : `<a ${before}href="${url}"${after} target="_blank" rel="noopener">${text}<span class="visually-hidden"> (${newTab})</span></a>`));
 
-const template = readFileSync('site/page.html', 'utf8');
+const templates = { fr: readFileSync('site/page.html', 'utf8'), en: readFileSync('site/en/page.html', 'utf8') };
 const fill = (s, values) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => {
   if (!(k in values)) throw new Error(`no value for {{${k}}}`);
   return values[k];
@@ -92,6 +93,16 @@ function summary(markdown) {
 /** Every page written, for sitemap.xml and llms.txt: path in _site, title, summary, its Markdown. */
 const pages = [];
 
+/** A doc page's language (docs/en/… is English) and its twin in the other language, as a path in _site, when there is one. */
+const langOf = (out) => (out.startsWith('docs/en/') ? 'en' : 'fr');
+function twinOf(out) {
+  if (langOf(out) === 'en') return out.replace(/^docs\/en\//, 'docs/');
+  const source = out.replace(/^docs\//, 'docs/en/').replace(/index\.html$/, 'README.md').replace(/\.html$/, '.md');
+  return out.startsWith('docs/') && existsSync(source) ? out.replace(/^docs\//, 'docs/en/') : null;
+}
+const urlOf = (out) => SITE + out.replace(/index\.html$/, '');
+const LANG_SWITCH = { fr: ['FR', 'Version française'], en: ['EN', 'English version'] };
+
 /** One Markdown file → `out` (relative to _site), in the page template, plus a copy of the Markdown next to it
  *  (`<link rel="alternate">`): plain text that AI assistants read better than HTML. */
 function page(source, out, back, about) {
@@ -102,18 +113,24 @@ function page(source, out, back, about) {
   const prefix = root ? `${root}/` : './';
   const markdown = readFileSync(source, 'utf8'), md = out.replace(/\.html$/, '.md');
   const title = markdown.match(/^# (.+)$/m)?.[1].replace(/[*_`]/g, '') ?? 'Plume'; // plain text: escaped where it goes
-  const description = about ?? (summary(markdown) || DESCRIPTION);
-  pages.push({ path: out, title, description, md });
+  const lang = langOf(out), twin = twinOf(out), other = lang === 'en' ? 'fr' : 'en';
+  const description = about ?? (summary(markdown) || HOMES[lang].description);
+  pages.push({ path: out, title, description, md, lang, twin });
+  // a page and its translation name each other (hreflang, English as the default) and offer a switch to the other
+  const alternates = twin ? Object.entries({ [lang]: out, [other]: twin, 'x-default': lang === 'en' ? out : twin })
+    .map(([l, o]) => `  <link rel="alternate" hreflang="${l}" href="${urlOf(o)}">\n`).join('') : '';
+  const [short, long] = LANG_SWITCH[other];
+  const langSwitch = twin ? `      <a class="lang" href="${relative(dirname(out), twin).replace(/\\/g, '/')}" hreflang="${other}" lang="${other}" title="${long}"><span aria-hidden="true">${short}</span><span class="visually-hidden">${long}</span></a>\n` : '';
   mkdirSync(dirname(join(OUT, out)), { recursive: true });
   writeFileSync(join(OUT, md), markdown);
-  writeFileSync(join(OUT, out), githubInNewTab(fill(template, {
+  writeFileSync(join(OUT, out), githubInNewTab(fill(templates[lang], {
     title: escapeAttr(title), root: prefix, source, content: html,
-    description: escapeAttr(description), shareTitle: escapeAttr(`${title} — Plume`), url: SITE + out.replace(/index\.html$/, ''),
-    markdown: md.split('/').pop(),
+    description: escapeAttr(description), shareTitle: escapeAttr(`${title} — Plume`), url: urlOf(out),
+    markdown: md.split('/').pop(), alternates, langSwitch,
     // the menu says where the reader is: the docs home is the page, a doc page lies in that section
-    docsCurrent: out === 'docs/index.html' ? ' aria-current="page"' : out.startsWith('docs/') ? ' aria-current="true"' : '',
+    docsCurrent: out === 'docs/index.html' || out === 'docs/en/index.html' ? ' aria-current="page"' : out.startsWith('docs/') ? ' aria-current="true"' : '',
     back: back ? `<a class="back" href="${prefix}${back.href}">← ${back.text}</a>` : '',
-  })));
+  }), HOMES[lang].newTab));
 }
 
 /** The latest release, for the download buttons; null offline or rate-limited (they link to the releases page). */
@@ -162,7 +179,8 @@ cpSync('site/fonts', join(OUT, 'fonts'), { recursive: true }); // Fira Sans Bold
 const docs = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? docs(join(dir, e.name)) : e.name.endsWith('.md') ? [join(dir, e.name)] : []));
 for (const source of docs('docs')) {
   const out = source.replace(/README\.md$/, 'index.html').replace(/\.md$/, '.html');
-  page(source, out, out === 'docs/index.html' ? null : { href: 'docs/', text: 'Documentation' });
+  const home = langOf(out) === 'en' ? 'docs/en/' : 'docs/';
+  page(source, out, out === `${home}index.html` ? null : { href: home, text: 'Documentation' });
 }
 page('CHANGELOG.md', 'changelog.html', { href: '', text: 'Plume' }, 'Les nouveautés et corrections de chaque version de Plume.');
 
@@ -173,15 +191,16 @@ writeFileSync(join(OUT, '.nojekyll'), ''); // serve _app/ as is
 
 // For search engines: every page. ponytail: no robots.txt, a project site can't have one (it lives at the
 // domain's root, stakovicz.github.io); submit the sitemap in Search Console instead.
-// The home pages name each other (hreflang), as their <link rel="alternate"> do.
+// A page and its translation name each other (hreflang), as their <link rel="alternate"> do.
 const homeURL = (home) => SITE + home.out.replace(/index\.html$/, '');
-const alternates = [...Object.entries(HOMES).map(([lang, home]) => [lang, homeURL(home)]), ['x-default', homeURL(HOMES.en)]]
+const hreflang = (fr, en) => [['fr', fr], ['en', en], ['x-default', en]]
   .map(([lang, href]) => `\n    <xhtml:link rel="alternate" hreflang="${lang}" href="${href}"/>`).join('');
-const urls = [...Object.values(HOMES).map((home) => [homeURL(home), alternates]), [SITE + 'app/'],
-  ...pages.map((p) => [SITE + p.path.replace(/index\.html$/, '')])];
+const homes = hreflang(homeURL(HOMES.fr), homeURL(HOMES.en));
+const urls = [...Object.values(HOMES).map((home) => [homeURL(home), homes]), [SITE + 'app/'],
+  ...pages.map((p) => [urlOf(p.path), p.twin && (p.lang === 'en' ? hreflang(urlOf(p.twin), urlOf(p.path)) : hreflang(urlOf(p.path), urlOf(p.twin)))])];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.map(([u, more = '']) => `  <url><loc>${u}</loc>${more}${more && '\n  '}</url>`).join('\n')}
+${urls.map(([u, more]) => `  <url><loc>${u}</loc>${more ? `${more}\n  ` : ''}</url>`).join('\n')}
 </urlset>
 `);
 
@@ -196,15 +215,20 @@ writeFileSync(join(OUT, 'llms.txt'), `# Plume
 Plume dessine en vectoriel (formes, plume, crayon, texte, plans de travail), combine les formes, applique dégradés et
 effets, ouvre et exporte le SVG, et exporte en PDF, PNG et JPG. Licence MIT. Application de bureau pour macOS, Windows et Linux
 (Tauri), version web : ${SITE}app/. Code : https://github.com/${REPO}. Documentation en français.
-Présentation en anglais (English home page) : ${homeURL(HOMES.en)}.
+Présentation en anglais (English home page) : ${homeURL(HOMES.en)} ; quelques pages de la documentation en anglais,
+listées plus bas (English).
 Plume expose un serveur MCP (stdio : plume --mcp) pour qu'un agent lise et modifie le document ouvert dans la fenêtre :
-${SITE}docs/guides/mcp.html (outils : ${SITE}docs/reference/mcp.html).
+${SITE}docs/guides/mcp.html (outils : ${SITE}docs/reference/mcp.html ; in English: ${SITE}docs/en/guides/mcp.html).
 
 ${sections.map(([dir, name]) => `## ${name}\n\n${pages.filter((p) => p.path.startsWith(`docs/${dir}/`)).map(entry).join('\n')}`).join('\n\n')}
 
+## English
+
+${pages.filter((p) => p.lang === 'en' && p.path !== 'docs/en/index.html').map(entry).join('\n')}
+
 ## Optional
 
-${pages.filter((p) => p.path === 'docs/index.html' || p.path === 'changelog.html').map(entry).join('\n')}
+${pages.filter((p) => ['docs/index.html', 'docs/en/index.html', 'changelog.html'].includes(p.path)).map(entry).join('\n')}
 - [Toute la documentation en un fichier](${SITE}llms-full.txt)
 `);
 const ordered = [...sections.flatMap(([dir]) => pages.filter((p) => p.path.startsWith(`docs/${dir}/`))), ...pages.filter((p) => p.path === 'changelog.html')];

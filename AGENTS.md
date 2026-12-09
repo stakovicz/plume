@@ -13,8 +13,9 @@ All editor logic is TypeScript so the same code runs in a browser; Rust only rea
 - Build the app: `npm run tauri build`
 - Examples (File › Examples; the web version opens the first at launch): SVGs in `static/exemples/`, listed in
   `EXAMPLES` (app/files); `svg.test.ts` checks each one imports and is listed
-- Screenshots: `npm run captures` with `npm run dev` running (Chrome via playwright-core) redoes the whole-window
-  captures of docs/img and site/img as WebP; cropped ones are taken by hand
+- Screenshots: `npm run captures` with `npm run dev` running (Chrome via playwright-core) redoes the captures of
+  site/img and of tutorial 1 in docs/img, in French and English (`…/en/`), as WebP; `npm run captures -- tuto1` only
+  those whose path matches. The other docs captures are taken by hand
 - Presentation site: `npm run site` → `_site/` (site/ pages, docs/ and CHANGELOG.md as HTML, the web editor under app/,
   built with `BASE_PATH=/plume/app`); `.github/workflows/pages.yml` publishes it to GitHub Pages from main
 
@@ -107,6 +108,10 @@ Logic that can be tested without a window belongs in model/document, not in comp
   `document.json` (`packFile` / `unpackFile`); a bare `[Layer]` array still decodes. Finder opens arrive as `open-file`.
   Anything that replaces the document calls `files.confirmDiscardChanges()` first.
 - **Colors** in views use `ColorField` (kit): it offers the document palette; undo comes from `styleEdit`.
+- **Docs in two languages.** docs/ is French; docs/en/ holds a few pages translated into English, at the same path
+  (install, MCP guide and reference, tutorial 1). Changing a page that has a twin in docs/en/ → update both in the same
+  PR; `docs.test.ts` checks that they keep the same sections and images. UI names in the English pages are the keys of
+  `fr.json`.
 - Deliberate shortcuts are marked `// ponytail:` with their limit and upgrade path.
 
 ## Release
