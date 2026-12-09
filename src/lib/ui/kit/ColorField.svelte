@@ -319,6 +319,7 @@
   }
   .panel:popover-open {
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* contents follow the panel's width, never widen it */
     gap: var(--space-2);
   }
 
@@ -365,12 +366,12 @@
 
   .fields {
     display: grid;
-    grid-template-columns: 1fr 64px;
+    grid-template-columns: minmax(0, 1fr) 64px;
     align-items: center;
     gap: var(--space-1);
   }
   .fields.picker {
-    grid-template-columns: auto 1fr 64px;
+    grid-template-columns: auto minmax(0, 1fr) 64px;
   }
   .caption {
     font-size: var(--text-12);
@@ -408,6 +409,7 @@
     outline-offset: 1px;
   }
   .hex {
+    min-width: 0; /* Firefox sizes an input to its `size` (20 characters): let the column decide */
     height: var(--control-h);
     padding: 0 var(--space-1);
     border: var(--hairline) solid var(--border-strong);
@@ -436,7 +438,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(8, 20px);
+    grid-template-columns: repeat(auto-fill, 20px);
     gap: 6px;
   }
   .chip {
