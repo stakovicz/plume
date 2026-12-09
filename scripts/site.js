@@ -11,18 +11,23 @@ const OUT = '_site';
 const REPO = 'stakovicz/plume';
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
 const SITE = 'https://stakovicz.github.io/plume/';
+/** Audience measurement (goatcounter.com): no cookie, no personal data, so no consent banner; its dashboard is public.
+ *  The script counts a view per page load and the clicks on elements marked `data-goatcounter-click`; it never counts
+ *  on localhost. Only the published site carries it: not `npm run dev`, not the desktop app. */
+const GOATCOUNTER = 'https://plume-vector.goatcounter.com';
+const ANALYTICS = `  <script data-goatcounter="${GOATCOUNTER}/count" async src="https://gc.zgo.at/count.js"></script>\n`;
 const DESCRIPTION = 'Éditeur vectoriel simple, léger, libre et gratuit, pour macOS, Windows, Linux et le navigateur. Sans compte, sans abonnement.';
 
 /** The home page in each language: its source, where it goes in _site, and its words that scripts/site.js writes.
  *  The docs are in French; docs/en/ holds a few of them in English (same paths below it). The changelog is French only. */
 const HOMES = {
   fr: {
-    source: 'site/index.html', out: 'index.html', description: DESCRIPTION, screenshot: 'img/editeur.webp', newTab: 'nouvel onglet',
+    lang: 'fr', source: 'site/index.html', out: 'index.html', description: DESCRIPTION, screenshot: 'img/editeur.webp', newTab: 'nouvel onglet',
     download: (version, platform, label) => `Télécharger Plume ${version} pour ${platform}, ${label}`, allFiles: 'Voir les fichiers',
     installer: 'Installateur (.exe)',
   },
   en: {
-    source: 'site/en/index.html', out: 'en/index.html', screenshot: 'img/en/editeur.webp', newTab: 'new tab',
+    lang: 'en', source: 'site/en/index.html', out: 'en/index.html', screenshot: 'img/en/editeur.webp', newTab: 'new tab',
     description: 'Simple, lightweight, free and open-source vector editor for macOS, Windows, Linux and the browser. No account, no subscription.',
     download: (version, platform, label) => `Download Plume ${version} for ${platform}, ${label}`, allFiles: 'See the files',
     installer: 'Installer (.exe)',
@@ -126,7 +131,7 @@ function page(source, out, back, about) {
   writeFileSync(join(OUT, out), githubInNewTab(fill(templates[lang], {
     title: escapeAttr(title), root: prefix, source, content: html,
     description: escapeAttr(description), shareTitle: escapeAttr(`${title} — Plume`), url: urlOf(out),
-    markdown: md.split('/').pop(), alternates, langSwitch,
+    markdown: md.split('/').pop(), alternates, langSwitch, analytics: ANALYTICS, stats: GOATCOUNTER,
     // the menu says where the reader is: the docs home is the page, a doc page lies in that section
     docsCurrent: out === 'docs/index.html' || out === 'docs/en/index.html' ? ' aria-current="page"' : out.startsWith('docs/') ? ' aria-current="true"' : '',
     back: back ? `<a class="back" href="${prefix}${back.href}">← ${back.text}</a>` : '',
@@ -149,12 +154,14 @@ async function latestRelease() {
 /** Buttons for the assets matching each pattern; one to the releases page when none matches. Their accessible name
  *  says what and for which system (the visible label alone, « Intel », says neither). */
 function buttons(release, home, platform, kinds) {
-  const items = kinds.flatMap(([label, re]) => {
+  // each click is an event in GoatCounter, by language and file (`id`, the same in every language): download/en/macos-arm64
+  const event = (id) => `download/${home.lang}/${platform.toLowerCase()}-${id}`;
+  const items = kinds.flatMap(([label, re, id]) => {
     const asset = release?.assets.find((a) => re.test(a.name));
     const name = home.download(release?.tag_name ?? '', platform, label);
-    return asset ? [`<li><a class="button download" href="${asset.browser_download_url}" aria-label="${name}">${label}</a></li>`] : [];
+    return asset ? [`<li><a class="button download" href="${asset.browser_download_url}" aria-label="${name}" data-goatcounter-click="${event(id)}">${label}</a></li>`] : [];
   });
-  return `<ul>${items.length ? items.join('') : `<li><a class="button download" href="${RELEASES}">${home.allFiles}</a></li>`}</ul>`;
+  return `<ul>${items.length ? items.join('') : `<li><a class="button download" href="${RELEASES}" data-goatcounter-click="${event('releases')}">${home.allFiles}</a></li>`}</ul>`;
 }
 
 rmSync(OUT, { recursive: true, force: true });
@@ -165,10 +172,10 @@ for (const [lang, home] of Object.entries(HOMES)) {
   mkdirSync(dirname(join(OUT, home.out)), { recursive: true });
   writeFileSync(join(OUT, home.out), githubInNewTab(fill(readFileSync(home.source, 'utf8'), {
     version: release?.tag_name ?? '',
-    jsonld: softwareJSON(release, lang),
-    mac: buttons(release, home, 'macOS', [['Apple Silicon', /aarch64\.dmg$/], ['Intel', /x64\.dmg$/]]),
-    windows: buttons(release, home, 'Windows', [[home.installer, /x64-setup\.exe$/], ['MSI', /\.msi$/], ['ARM64 (.exe)', /arm64-setup\.exe$/]]),
-    linux: buttons(release, home, 'Linux', [['AppImage', /\.AppImage$/], ['Debian, Ubuntu (.deb)', /\.deb$/], ['Fedora (.rpm)', /\.rpm$/]]),
+    jsonld: softwareJSON(release, lang), analytics: ANALYTICS, stats: GOATCOUNTER,
+    mac: buttons(release, home, 'macOS', [['Apple Silicon', /aarch64\.dmg$/, 'arm64'], ['Intel', /x64\.dmg$/, 'x64']]),
+    windows: buttons(release, home, 'Windows', [[home.installer, /x64-setup\.exe$/, 'exe'], ['MSI', /\.msi$/, 'msi'], ['ARM64 (.exe)', /arm64-setup\.exe$/, 'arm64-exe']]),
+    linux: buttons(release, home, 'Linux', [['AppImage', /\.AppImage$/, 'appimage'], ['Debian, Ubuntu (.deb)', /\.deb$/, 'deb'], ['Fedora (.rpm)', /\.rpm$/, 'rpm']]),
   }), home.newTab));
 }
 cpSync('site/style.css', join(OUT, 'style.css'));
@@ -187,6 +194,8 @@ page('CHANGELOG.md', 'changelog.html', { href: '', text: 'Plume' }, 'Les nouveau
 const app = readFileSync('build/index.html', 'utf8');
 if (!app.includes('/plume/app/')) throw new Error('build/ is not the web editor for the site: run `npm run site`, which builds it with BASE_PATH=/plume/app');
 cpSync('build', join(OUT, 'app'), { recursive: true });
+// the web editor counts one view when it opens, nothing while it is used (no page changes for count.js to see)
+writeFileSync(join(OUT, 'app/index.html'), app.replace('</head>', `${ANALYTICS}</head>`));
 writeFileSync(join(OUT, '.nojekyll'), ''); // serve _app/ as is
 
 // For search engines: every page. ponytail: no robots.txt, a project site can't have one (it lives at the
