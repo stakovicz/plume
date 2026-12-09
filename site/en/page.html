@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} — Plume</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{url}}">
+{{alternates}}  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Plume">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="{{shareTitle}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:url" content="{{url}}">
+  <meta property="og:image" content="https://stakovicz.github.io/plume/img/partage.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Plume editor, with an illustration open on an artboard.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="text/markdown" href="{{markdown}}" title="This page in Markdown">
+  <link rel="icon" href="{{root}}img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{root}}style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="bar">
+    <a class="brand" href="{{root}}en/"><img src="{{root}}img/icon.svg" alt="" width="28" height="28">Plume</a>
+    <nav aria-label="Main navigation">
+      <a href="{{root}}en/#features">Features</a>
+      <a href="{{root}}docs/en/"{{docsCurrent}}>Documentation</a>
+      <a href="{{root}}app/">Try it</a>
+      <a href="{{root}}en/#download">Download</a>
+{{langSwitch}}    </nav>
+  </header>
+
+  <main id="content" class="doc">
+    {{back}}
+    <article>
+{{content}}
+    </article>
+  </main>
+
+  <footer>
+    <p>Plume · <a href="{{root}}docs/en/">Documentation</a> · <a href="{{root}}changelog.html" hreflang="fr">What's new (in French)</a> ·
+      <a href="https://github.com/stakovicz/plume/blob/main/{{source}}">Edit this page</a> · MIT license</p>
+  </footer>
+</body>
+</html>
