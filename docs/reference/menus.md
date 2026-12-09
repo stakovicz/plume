@@ -70,7 +70,10 @@ Sélection (Échap), Plan de travail (A), Plume (V), Crayon (P), Rectangle (R), 
 
 ## Fenêtre
 
-Réduire (⌘M ; sans raccourci sous Linux) · Fermer la fenêtre (⌘W, Ctrl+W sous Linux ; propose d'enregistrer).
+Réduire (⌘M ; sans raccourci sous Linux) · Fermer la fenêtre (⌘W, Ctrl+W sous Linux ; propose d'enregistrer) ferme le dessin, pas Plume. Sur macOS, Plume reste
+dans le Dock et la barre de menus : Nouveau, Ouvrir ou un clic sur l'icône du Dock rouvrent la fenêtre ; d'ici là, seuls
+Nouveau, Ouvrir, Ouvrir récent, Exemples, l'aide et le menu Plume restent actifs. Sous Windows et
+Linux, un nouveau document remplace le dessin. Pour quitter : Plume › Quitter Plume (⌘Q, Ctrl+Q).
 
 ## Aide
 

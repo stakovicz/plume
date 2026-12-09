@@ -147,6 +147,12 @@ pub fn run() {
             if let tauri::RunEvent::Exit = _event {
                 mcp::shutdown(_app); // no `mcp.json` left pointing at a closed port
             }
+            // Dock click after the window was closed (hidden, see `closeDocument`): the web view shows it again.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                use tauri::Emitter;
+                let _ = _app.emit("reopen", ());
+            }
             // Finder › Open With / double-click on a .plm: stored for `launch_file`, and sent to a running window.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {

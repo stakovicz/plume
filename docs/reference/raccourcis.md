@@ -12,7 +12,7 @@ Les quelques raccourcis qui diffèrent davantage sont indiqués dans la colonne 
 | Exporter | ⌘E | Ctrl+E |
 | Navigateur / Inspecteur | ⌥⌘1 / ⌥⌘2 | Ctrl+Alt+1 / Ctrl+Alt+2 |
 | Réduire | ⌘M | menu Fenêtre › Réduire |
-| Fermer la fenêtre / Quitter | ⌘W / ⌘Q | Ctrl+W / Ctrl+Q |
+| Fermer le dessin / Quitter | ⌘W / ⌘Q | Ctrl+W / Ctrl+Q |
 
 Dans la version web, le navigateur garde pour lui certains raccourcis (Ctrl+N, Ctrl+W, Ctrl+T sous Linux,
 ⌘N, ⌘W, ⌘Q sur macOS) : passez par la barre de menus de Plume.

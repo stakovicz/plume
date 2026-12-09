@@ -27,7 +27,8 @@ La comparaison porte sur le contenu, pas sur le nombre d'étapes : annuler jusqu
 disparaître la mention.
 
 Fermer la fenêtre, quitter, ouvrir un autre document ou en créer un nouveau propose **Enregistrer**,
-**Ne pas enregistrer** ou **Annuler** s'il y a des modifications.
+**Ne pas enregistrer** ou **Annuler** s'il y a des modifications. Fermer la fenêtre ferme le dessin sans quitter
+Plume (sur macOS, l'application reste dans le Dock ; ailleurs, un nouveau document le remplace).
 
 ## Fichiers ouverts et SVG
 
