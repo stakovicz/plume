@@ -7,7 +7,7 @@
   import { TOOLS, toolForKey, toolTooltip } from '#lib/document/tool';
   import { Files } from '#lib/app/files.svelte';
   import { McpServer } from '#lib/app/mcp.svelte';
-  import { installNativeMenu, menus, quit, runShortcut } from '#lib/app/commands';
+  import { installNativeMenu, mac, menus, runShortcut } from '#lib/app/commands';
   import { installClipboard, isTyping } from '#lib/app/clipboard';
   import Canvas from '#lib/ui/canvas/Canvas.svelte';
   import Inspector from '#lib/ui/Inspector.svelte';
@@ -64,10 +64,13 @@
     }
     // no web page context menu (Reload, Inspect Element) in the app; text fields keep theirs (copy, paste)
     addEventListener('contextmenu', (e) => !isTyping(e.target) && e.preventDefault());
-    // Red button / ⌘W: save prompt first, Cancel keeps the window (single-window app: closing quits).
+    // Red button / ⌘W close the drawing, not the app; only Quit (⌘Q) ends it. Save prompt first, Cancel keeps it.
+    // macOS: the window hides, Plume stays in the Dock and menu bar. Elsewhere there's nowhere to stay without a
+    // window: a new document replaces the drawing.
     const unlisten = getCurrentWindow().onCloseRequested((e) => {
       e.preventDefault();
-      quit(files);
+      if (mac) files.closeDocument();
+      else files.newDocument();
     });
     return () => void unlisten.then((f) => f());
   });

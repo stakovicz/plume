@@ -1,5 +1,6 @@
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { asset } from '$app/paths';
 import { message, open as openPanel, save as savePanel } from '@tauri-apps/plugin-dialog';
 import { L } from '#lib/i18n';
@@ -80,6 +81,8 @@ function loadRecents(): string[] {
 
 export class Files {
   recents = $state<string[]>(loadRecents());
+  /** The window was closed on macOS (hidden, the app stays): the menus offer only what brings a document back. */
+  closed = $state(false);
 
   constructor(private doc: Doc) {
     $effect.root(() => {
@@ -95,20 +98,47 @@ export class Files {
 
   async newDocument() {
     if (!(await this.confirmDiscardChanges())) return;
+    this.#clear();
+    await this.#reveal();
+  }
+
+  /** Closing the window on macOS: the drawing goes, Plume stays in the Dock and the menu bar (New, Open, a Finder
+   *  open or a Dock click bring the window back). False if Cancel keeps it. */
+  async closeDocument(): Promise<boolean> {
+    if (!(await this.confirmDiscardChanges())) return false;
+    this.#clear();
+    await getCurrentWindow().hide();
+    this.closed = true;
+    return true;
+  }
+
+  #clear() {
     this.doc.replace([]);
     this.doc.filePath = null;
     this.doc.markSaved();
   }
 
+  /** The window back after `closeDocument` (a no-op when it is shown). */
+  async #reveal() {
+    if (!isTauri()) return;
+    this.closed = false;
+    const w = getCurrentWindow();
+    await w.show();
+    await w.setFocus();
+  }
+
   async open() {
     if (!(await this.confirmDiscardChanges())) return;
+    await this.#reveal(); // the panel needs a window to hang from
     if (!isTauri()) return this.#browserOpen();
     const path = await openPanel({ filters: [{ name: 'Plume', extensions: ['plm', 'svg'] }, plmFilter, svgFilter] });
     if (path) await this.openPath(path);
   }
 
   async openRecent(path: string) {
-    if (await this.confirmDiscardChanges()) await this.openPath(path);
+    if (!(await this.confirmDiscardChanges())) return;
+    await this.#reveal();
+    await this.openPath(path);
   }
 
   clearRecents() { this.recents = []; }
@@ -127,6 +157,7 @@ export class Files {
   /** An example, as a new untitled document (its artboard named `title`); not added to the recents. */
   async openExample(file: (typeof EXAMPLES)[number][0], title: string) {
     if (!(await this.confirmDiscardChanges())) return;
+    await this.#reveal();
     try {
       const r = await fetch(asset(`exemples/${file}.svg`));
       if (!r.ok) throw new Error(`${file}.svg: HTTP ${r.status}`);
@@ -143,6 +174,7 @@ export class Files {
   async openAtLaunch() {
     if (!isTauri()) return this.openExample(...EXAMPLES[0]);
     listen<string>('open-file', (e) => this.openRecent(e.payload));
+    listen('reopen', () => this.#reveal()); // Dock click after `closeDocument`
     const path = (await invoke<string | null>('launch_file')) ?? this.recents[0];
     if (path) await this.openPath(path).catch(() => {});
   }

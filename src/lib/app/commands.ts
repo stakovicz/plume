@@ -26,7 +26,7 @@ export const mac = /Mac/.test(globalThis.navigator?.platform ?? '');
 /** Bring to Front / Send to Back modifiers: ⌃⌥⌘ on macOS; elsewhere Ctrl is CmdOrCtrl already, so add Shift. */
 const FRONT = mac ? 'Ctrl+Alt+CmdOrCtrl' : 'Shift+Alt+CmdOrCtrl';
 
-/** Closing the window or quitting goes through the save prompt; Cancel keeps the window. */
+/** Quitting goes through the save prompt; Cancel keeps the window. */
 export async function quit(files: Files) {
   if (await files.confirmDiscardChanges()) await getCurrentWindow().destroy();
 }
@@ -41,8 +41,16 @@ function selectAll(doc: Doc) {
 /** Window parts the menus open or toggle: side panels (View menu), the export dialog. */
 export type Panels = { toggle: (which: 'navigator' | 'inspector') => void; openExport: () => void };
 
+/** Every item off, except those in `keep` (and their submenus). */
+const off = (items: Item[], keep: Set<Item>): Item[] => items.map((i) =>
+  'native' in i || keep.has(i) ? i : 'submenu' in i ? { ...i, items: off(i.items, keep) } : { ...i, enabled: false });
+
 export function menus(doc: Doc, files: Files, panels: Panels, mcp?: McpServer): MenuSpec[] {
-  return [
+  // Window closed (macOS, `files.closed`): only what brings a document back, quits, or doesn't need one stays on.
+  // ponytail: native items (Cut, Copy, Paste, Minimize, Close Window) stay on, harmless without a window
+  const keep = new Set<Item>();
+  const k = <T extends Item>(i: T) => (keep.add(i), i);
+  const specs: MenuSpec[] = [
     {
       text: 'Plume',
       items: [{ native: 'About' }, sep, ...(mac ? [{ native: 'Services' }, sep, { native: 'Hide' }, { native: 'HideOthers' }, { native: 'ShowAll' }, sep] as Native[] : []),
@@ -52,17 +60,17 @@ export function menus(doc: Doc, files: Files, panels: Panels, mcp?: McpServer): 
     {
       text: L('File'),
       items: [
-        { text: L('New'), accelerator: 'CmdOrCtrl+N', run: () => files.newDocument() },
-        { text: L('Open…'), accelerator: 'CmdOrCtrl+O', run: () => files.open() },
-        {
+        k({ text: L('New'), accelerator: 'CmdOrCtrl+N', run: () => files.newDocument() }),
+        k({ text: L('Open…'), accelerator: 'CmdOrCtrl+O', run: () => files.open() }),
+        k({
           submenu: L('Open Recent'),
           items: [
             ...files.recents.map((p) => ({ text: p.split(/[\\/]/).pop()!, run: () => files.openRecent(p) })),
             sep,
             { text: L('Clear Menu'), enabled: files.recents.length > 0, run: () => files.clearRecents() },
           ],
-        },
-        { submenu: L('Examples'), items: EXAMPLES.map(([file, title]) => ({ text: title, run: () => files.openExample(file, title) })) },
+        }),
+        k({ submenu: L('Examples'), items: EXAMPLES.map(([file, title]) => ({ text: title, run: () => files.openExample(file, title) })) }),
         sep,
         { text: L('Save'), accelerator: 'CmdOrCtrl+S', run: () => files.save() },
         { text: L('Save As…'), accelerator: 'CmdOrCtrl+Shift+S', run: () => files.saveAs() },
@@ -161,10 +169,11 @@ export function menus(doc: Doc, files: Files, panels: Panels, mcp?: McpServer): 
     },
     { text: L('Window'), items: mac ? [{ native: 'Minimize' }, { native: 'CloseWindow' }] : [ // Linux: the native ones do nothing
       { text: L('Minimize'), run: () => getCurrentWindow().minimize() },
-      { text: L('Close Window'), accelerator: 'CmdOrCtrl+W', run: () => quit(files) },
+      { text: L('Close Window'), accelerator: 'CmdOrCtrl+W', run: () => files.newDocument() }, // closing = a new document, see +page
     ] },
-    { text: L('Help'), items: [{ text: L('Plume Documentation'), run: () => openURL(DOCS) }] },
+    { text: L('Help'), items: [k({ text: L('Plume Documentation'), run: () => openURL(DOCS) })] },
   ];
+  return files.closed ? specs.map((m) => (m.text === 'Plume' ? m : { ...m, items: off(m.items, keep) })) : specs;
 }
 
 const SITE = 'https://github.com/stakovicz/plume';

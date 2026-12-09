@@ -6,6 +6,12 @@
 
 - **Windows ARM64** : un programme d'installation natif (.exe), en plus de la version x64.
 
+### Changements
+
+- Fermer la fenêtre (bouton de fermeture, ⌘W ou Ctrl+W) ferme le dessin sans quitter Plume, après la proposition
+  d'enregistrer. Sur macOS, Plume reste dans le Dock et la barre de menus (Nouveau, Ouvrir ou un clic sur le Dock rouvrent
+  la fenêtre ; les commandes qui demandent un dessin sont désactivées en attendant) ; sous Windows et Linux, un nouveau document remplace le dessin. Plume › Quitter Plume quitte l'application.
+
 ### Corrections
 
 - **Linux** : la barre de titre et la barre de menus suivent le mode sombre du système, comme le reste de la fenêtre.
