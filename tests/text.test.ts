@@ -5,12 +5,13 @@ import { jsPDF } from 'jspdf';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { pathBounds, pt } from '#lib/model/geometry';
 import { BLACK } from '#lib/model/color';
-import { type Layer, bounds, localBounds, newLayer, resized, rotated, scaled } from '#lib/model/layer';
+import { type Layer, bounds, localBounds, localShape, newArtboard, newLayer, resized, rotated, scaled } from '#lib/model/layer';
 import { DEFAULT_TEXT, FONTS, type TextStyle, firstBaseline, fitted, layout, measure, registerFont, textLines, trueTypeFace } from '#lib/model/text';
 import { outlined } from '#lib/model/outline';
 import { decodeFile, encodeFile } from '#lib/model/codable';
+import { parsePath } from '#lib/model/path-data';
 import { importSVG } from '#lib/svg/import';
-import { layerSVG } from '#lib/svg/export';
+import { framedArtboard, framedLayers, layerSVG } from '#lib/svg/export';
 import { Doc } from '#lib/document/doc.svelte';
 import { near, nearRect } from './helpers';
 
@@ -241,6 +242,37 @@ describe('text block', () => {
     expect(o.children[0]).toMatchObject({ name: 'Fond', fill: RED, opacity: 1 });
     expect(nearRect(localBounds(o.children[0]), localBounds(l), 1e-9)).toBe(true);
     expect(outlined(text('Ag'))!.kind).toBe('path');
+  });
+});
+
+describe('PDF export: text as glyph outlines', () => {
+  const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml');
+
+  test('the outlined SVG draws the glyphs as a path; the plain SVG keeps the text', () => {
+    const l = text('Plume', { weight: 700, letterSpacing: 2 });
+    const f = framedLayers([l]);
+    expect(f.svg).toContain('<text');
+    const doc = parse(f.outlined!());
+    expect(doc.querySelector('text')).toBeNull();
+    expect(f.outlined!()).not.toContain('font-family'); // nothing for the PDF to embed
+    const d = doc.querySelector('path')!.getAttribute('d')!;
+    expect(nearRect(pathBounds(parsePath(d))!, pathBounds(localShape(l))!, 0.01)).toBe(true);
+    expect(doc.querySelector('path')!.getAttribute('fill')).toBe('#000000');
+  });
+
+  test('rotation, effects and the text box carry over', () => {
+    const t = { ...text('Hi'), rotation: 0.5, opacity: 0.5 };
+    expect(layerSVG(t, true)).toMatch(/^<path opacity="0.5" d="[^"]+" fill="#000000" fill-opacity="1" transform="rotate\(28\.65 /);
+    const boxed = { ...text('Hi', { padding: [4, 4, 4, 4] }), background: { r: 1, g: 0, b: 0, a: 1 } };
+    const doc = parse(`<svg xmlns="http://www.w3.org/2000/svg">${layerSVG(boxed, true)}</svg>`);
+    expect([...doc.documentElement.firstElementChild!.children].map((c) => c.localName)).toEqual(['rect', 'path']);
+  });
+
+  test('groups and artboards pass it down', () => {
+    const g = { ...newLayer('g', 'group'), children: [text('A'), text('B', {}, 50)] };
+    expect(layerSVG(g, true)).not.toContain('<text');
+    const a = { ...newArtboard('A', [pt(0, 0), pt(100, 100)]), children: [text('C')] };
+    expect(framedArtboard(a).outlined!()).not.toContain('<text');
   });
 });
 

@@ -99,12 +99,14 @@ async function pdf(f: Framed): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]); // loaded on first PDF export only
   const w = Math.max(f.width, 1), h = Math.max(f.height, 1);
   const doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'landscape' : 'portrait' });
-  for (const ff of fontsIn(f.svg)) { // real, selectable text; svg2pdf picks fonts by family and normal/bold
+  // Text as glyph outlines: exact type whatever the font (weights, .otf, letter spacing), but no longer selectable.
+  // svg2pdf only knows a family in normal/bold, and jsPDF no CFF (.otf) font.
+  const source = f.outlined?.() ?? f.svg;
+  for (const ff of fontsIn(source)) { // text left as text (fonts not loaded yet): embed what jsPDF can
     doc.addFileToVFS(ff.file, base64(ff.data));
     doc.addFont(ff.file, ff.family, ff.weight >= 600 ? 'bold' : 'normal');
   }
-  // ponytail: fonts not loaded (imported SVG) or .otf (CFF) come out in Times; convert to outlines for exact type
-  const svg = new DOMParser().parseFromString(await uprightJPEGs(f.svg), 'image/svg+xml').documentElement;
+  const svg = new DOMParser().parseFromString(await uprightJPEGs(source), 'image/svg+xml').documentElement;
   // svg2pdf only warns when an image fails (and leaves it out): make it an export error instead
   const failed: string[] = [], warn = console.warn;
   console.warn = (...a: unknown[]) => (String(a[0]).startsWith('Could not load image') ? failed.push(String(a[0]).split('\n')[0].replace(/data:[^\s.]{60,}/g, (u) => `${u.slice(0, 30)}…`)) : warn(...a));

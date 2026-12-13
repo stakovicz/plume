@@ -4,6 +4,9 @@
 
 ### Corrections
 
+- **Export PDF** : le texte est exporté en contours vectoriels, exactement comme il s'affiche (graisses, polices .otf,
+  interlettrage, ligatures). Il sortait dans une autre graisse ou en Times. Le texte du PDF n'est plus sélectionnable ;
+  les exports SVG, PNG et JPG ne changent pas.
 - **Sélection au clic** : un calque se sélectionne sur ce qui est dessiné (son fond, sa bordure sur toute son épaisseur,
   à sa position intérieure, centrée ou extérieure), plus dans le vide de sa boîte englobante. Un trait ou une forme
   sans fond ne cache plus ce qui est dessous ; un trait fin reste facile à attraper, à quelques pixels près.
