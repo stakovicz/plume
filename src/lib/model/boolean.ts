@@ -1,6 +1,7 @@
 import paper from 'paper/dist/paper-core';
 import { type Subpath, add, apply, pt } from './geometry';
-import { type Layer, isContainer, mapped, shape, transform } from './layer';
+import { type Layer, hasVisibleStroke, isContainer, mapped, shape, transform } from './layer';
+import { outlined } from './outline';
 
 /** Combine operations, applied bottom to top in paint order. */
 export const BOOLEAN_OPS = ['union', 'subtract', 'intersect', 'difference'] as const;
@@ -36,9 +37,17 @@ export function fromPaper(item: paper.PathItem): Subpath[] {
 
 const METHOD = { union: 'unite', subtract: 'subtract', intersect: 'intersect', difference: 'exclude' } as const;
 
+/** A layer drawn by its border alone (a line, an unfilled outline) counts as that border's shape,
+ *  as if converted to outlines first; groups, recursively. Filled layers count by their fill. */
+function painted(l: Layer): Layer {
+  if (isContainer(l)) return { ...l, children: l.children.map(painted) };
+  const filled = l.fill.a > 0 || l.fillGradient != null;
+  return l.kind !== 'text' && !filled && hasVisibleStroke(l) ? outlined(l) ?? l : l;
+}
+
 /** Filled area of `layers` (paint order, bottom first) combined by `op`, in document space. */
 export function combinedShape(layers: Layer[], op: BooleanOp): Subpath[] {
-  const [first, ...rest] = layers.map((l) => toPaper(shape(l), !isContainer(l) && l.evenOdd));
+  const [first, ...rest] = layers.map(painted).map((l) => toPaper(shape(l), !isContainer(l) && l.evenOdd));
   const result = rest.reduce<paper.PathItem>((acc, p) => acc[METHOD[op]](p, { insert: false }), first);
   return fromPaper(result);
 }
@@ -49,7 +58,7 @@ export function combined(layers: Layer[], op: BooleanOp): Layer | null {
   const subpaths = combinedShape(layers, op);
   if (!subpaths.length) return null;
   const leaf = (l: Layer): Layer => (isContainer(l) && l.children.length ? leaf(l.children[0]) : l); // a group's style: its bottom layer's
-  const style = leaf(layers[0]), t = transform(style);
+  const style = painted(leaf(layers[0])), t = transform(style);
   const flat = style.rotation === 0 ? style : mapped(style, (p) => apply(t, p));
   return {
     ...flat, id: crypto.randomUUID(), name: layers[0].name, kind: 'path', points: [], children: [], subpaths,

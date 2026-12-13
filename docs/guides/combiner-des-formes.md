@@ -18,13 +18,16 @@ Les calques sont remplacés par **un seul tracé**, placé là où était le plu
 du calque du dessous. Les courbes restent des courbes. Si le résultat est vide (Intersection de formes disjointes),
 rien ne change.
 
-C'est la surface **remplie** qui compte : les bordures sont ignorées, un tracé ouvert est fermé.
+C'est la surface **remplie** qui compte : la bordure d'un calque rempli est ignorée (le résultat la reprend),
+un tracé ouvert est fermé. Un calque **sans remplissage**, dessiné par sa seule bordure (un trait, un contour),
+compte pour la forme de sa bordure, comme s'il avait été vectorisé ; s'il est le calque du dessous, le résultat
+est rempli de la couleur de sa bordure.
 Un groupe compte comme l'ensemble de ses formes ; un texte, comme ses lettres.
 
 ## Vectoriser le contour
 
 **Outils › Vectoriser le contour** (⌥⌘O) : la bordure de chaque calque sélectionné devient une forme pleine,
-à la même place. Utile pour combiner un trait, ou pour qu'un export garde exactement l'épaisseur voulue.
+à la même place. Utile pour combiner la bordure d'une forme remplie, ou pour qu'un export garde exactement l'épaisseur voulue.
 
 Un **texte** devient ses lettres en tracés : il n'est plus modifiable comme texte, mais s'exporte à l'identique
 partout (voir [Fidélité du rendu et des exports](../explications/rendu-et-exports.md)).
