@@ -2,7 +2,7 @@ import { L } from '#lib/i18n';
 import { type Affine, type Rect, type Subpath, IDENTITY, apply, concat, determinant, mapSubpaths, pt, translate, union } from '#lib/model/geometry';
 import { type RGBA, GRAY } from '#lib/model/color';
 import { type GradientFill, gradient as makeGradient } from '#lib/model/effects';
-import { type Layer, LINE_CAPS, LINE_JOINS, bounds, localBounds, mapped, newArtboard, newImage, newLayer, rotated, toLocal } from '#lib/model/layer';
+import { type Layer, BORDER_POSITIONS, LINE_CAPS, LINE_JOINS, bounds, localBounds, mapped, newArtboard, newImage, newLayer, rotated, toLocal } from '#lib/model/layer';
 import { addImage, fromDataURL } from '#lib/model/images';
 import { DEFAULT_TEXT, TEXT_ALIGNS, fitted, firstBaseline } from '#lib/model/text';
 import { defaultColumns, defaultGrid } from '#lib/model/grid';
@@ -107,6 +107,11 @@ class Builder {
         return this.layers(e.children, style, ctm);
       case 'g': {
         if (e.attrs['data-artboard'] != null) return [this.artboard(e, style, ctm)];
+        const bordered = e.attrs['data-border'] != null ? this.bordered(e, style, ctm) : null;
+        if (bordered) {
+          out = [bordered];
+          break;
+        }
         const kids = this.layers(e.children, style, ctm);
         if (!kids.length) return [];
         out = [this.group(kids, e.attrs.id)];
@@ -151,6 +156,17 @@ class Builder {
     const f = this.byID.get(urlID(style.filter) ?? '');
     if (f) this.applyFilter(f, l, scaleOf(ctm));
     return out;
+  }
+
+  /** Our own inside/outside border export: `<g data-border="inside|outside">` = the shape (its fill), then the same
+   *  shape stroked at twice the width and clipped. One layer again, its border at the given position. */
+  bordered(e: El, style: Style, ctm: Affine): Layer | null {
+    const position = BORDER_POSITIONS.find((p) => p !== 'center' && p === e.attrs['data-border']);
+    if (!position || e.children.length !== 2) return null;
+    const [fill, border] = e.children.flatMap((c) => this.convert(c, style, ctm));
+    if (!fill || !border) return null;
+    const { stroke, strokeGradient, dash, lineCap, lineJoin } = border;
+    return { ...fill, stroke, strokeGradient, strokeWidth: border.strokeWidth / 2, dash, lineCap, lineJoin, borderPosition: position };
   }
 
   /** Our own artboard export: `<g data-artboard="name">` = clipPath, background rect, clipped content group. */

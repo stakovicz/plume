@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { apply, pathBounds, pt } from '#lib/model/geometry';
-import { BLACK, GRAY } from '#lib/model/color';
+import { BLACK, GRAY, hex } from '#lib/model/color';
 import { gradient, defaultShadow } from '#lib/model/effects';
 import { asPath, bounds, localBounds, moved, newArtboard, newLayer } from '#lib/model/layer';
 import { parsePath } from '#lib/model/path-data';
@@ -171,6 +171,52 @@ describe('effects', () => {
     expect(back.clip.length).toBeGreaterThan(0);
     expect(back.shadow).toBeDefined();
     expect(back.blur).toBe(2);
+  });
+});
+
+describe('inside/outside borders', () => {
+  const ring = (borderPosition: 'center' | 'inside' | 'outside') =>
+    ({ ...newLayer('ring', 'ellipse', [pt(0, 0), pt(100, 100)]), stroke: BLACK, strokeWidth: 10, borderPosition, dash: [4, 2] });
+  const parse = (svg: string) => new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`, 'image/svg+xml');
+
+  test('drawn as on the canvas: twice the width, clipped to the shape or to its outside (no mask: PDF can\'t draw one)', () => {
+    for (const position of ['inside', 'outside'] as const) {
+      const svg = parse(layerSVG(ring(position)));
+      const [fill, border] = [...svg.querySelectorAll('g[data-border] > ellipse')];
+      expect(fill.getAttribute('stroke')).toBe('none');
+      expect(border.getAttribute('fill')).toBe('none');
+      expect(border.getAttribute('stroke-width')).toBe('20');
+      expect(border.getAttribute('stroke-dasharray')).toBe('4.00 2.00');
+      const clip = svg.getElementById(border.getAttribute('clip-path')!.slice(5, -1))!.querySelector('path')!;
+      const outer = pathBounds(parsePath(clip.getAttribute('d')!))!;
+      if (position === 'inside') expect(nearRect(outer, { x: 0, y: 0, width: 100, height: 100 })).toBe(true);
+      else { // a frame around the shape, the shape cut out
+        expect(clip.getAttribute('clip-rule')).toBe('evenodd');
+        expect(outer.x).toBeLessThan(-10);
+        expect(outer.width).toBeGreaterThan(120);
+      }
+      expect(svg.querySelector('mask')).toBeNull();
+    }
+  });
+
+  test('a centered border, or an open path, stays one element', () => {
+    expect(layerSVG(ring('center'))).toMatch(/^<ellipse [^>]*stroke-width="10"/);
+    const line = { ...newLayer('l', 'path', []), subpaths: [{ closed: false, nodes: [pt(0, 0), pt(50, 0)].map((p) => ({ p, cin: p, cout: p })) }] };
+    expect(layerSVG({ ...line, stroke: BLACK, strokeWidth: 4, borderPosition: 'outside' })).toMatch(/^<path [^>]*stroke-width="4"/);
+  });
+
+  test('come back as one layer with the same border, effects and place', () => {
+    for (const position of ['inside', 'outside'] as const) {
+      const l = { ...ring(position), opacity: 0.5, rotation: 0.3 };
+      const back = roundTrip(l);
+      expect(back.kind).not.toBe('group');
+      expect(back.borderPosition).toBe(position);
+      expect(back.strokeWidth).toBeCloseTo(10);
+      expect(back.dash.map((x) => +x.toFixed(6))).toEqual([4, 2]);
+      expect(hex(back.fill)).toBe(hex(l.fill));
+      expect(back.opacity).toBe(0.5);
+      expect(nearRect(bounds(back), bounds(l), 0.05)).toBe(true);
+    }
   });
 });
 
