@@ -1,7 +1,9 @@
 import { type Rect, inset, midX, midY, union } from '#lib/model/geometry';
 import { type RGBA, hex } from '#lib/model/color';
 import type { GradientFill } from '#lib/model/effects';
-import { type Layer, bounds, cornerRadii, imageFlip, localBounds, localShape, polygonPoints, textBox } from '#lib/model/layer';
+import {
+  type Layer, bounds, cornerRadii, effectiveBorderPosition, hasVisibleStroke, imageFlip, localBounds, localShape, polygonPoints, textBox,
+} from '#lib/model/layer';
 import { dataURL } from '#lib/model/images';
 import { pathData } from '#lib/model/path-data';
 import { layout } from '#lib/model/text';
@@ -59,33 +61,48 @@ export function layerSVG(l: Layer): string {
   }
 
   const fx = attrs; // a text block puts them on the <g> holding its box and its text
-  attrs += ` ${paintAttr(l.fill, l.fillGradient, 'fill')}`;
-  if (!l.text) attrs += ` ${paintAttr(l.stroke, l.strokeGradient, 'stroke')} stroke-width="${l.strokeWidth}"`; // a text's border is its box's
-  // ponytail: inside/outside borders export centered (SVG has no stroke alignment); add a clipPath/mask export if needed
-  if (l.dash.length) attrs += ` stroke-dasharray="${l.dash.map(f).join(' ')}"`;
-  if (l.lineCap !== 'butt') attrs += ` stroke-linecap="${l.lineCap}"`;
-  if (l.lineJoin !== 'miter') attrs += ` stroke-linejoin="${l.lineJoin}"`;
-  if (l.rotation !== 0) attrs += ` transform="rotate(${f((l.rotation * 180) / Math.PI)} ${f(midX(b))} ${f(midY(b))})"`;
+  const fill = ` ${paintAttr(l.fill, l.fillGradient, 'fill')}`;
+  const rotate = l.rotation !== 0 ? ` transform="rotate(${f((l.rotation * 180) / Math.PI)} ${f(midX(b))} ${f(midY(b))})"` : '';
 
   if (l.text) { // one <tspan> per line as laid out here (per word when justified), so wrapping looks the same in any viewer
     const t = l.text, anchor = { left: 'start', center: 'middle', right: 'end', justify: 'start' }[t.align];
-    const box = textBox(l);
-    attrs += ` font-family="${escapeXML(t.font)}" font-size="${f(t.size)}" font-weight="${t.weight}" text-anchor="${anchor}" xml:space="preserve"`;
-    if (t.letterSpacing) attrs += ` letter-spacing="${f(t.letterSpacing)}"`;
+    const box = textBox(l); // a text's border is its box's
+    let text = `${fill}${rotate} font-family="${escapeXML(t.font)}" font-size="${f(t.size)}" font-weight="${t.weight}" text-anchor="${anchor}" xml:space="preserve"`;
+    if (t.letterSpacing) text += ` letter-spacing="${f(t.letterSpacing)}"`;
     const spans = layout(l).flatMap((s) => s.words?.map((w) => ({ ...w, y: s.y })) ?? [s])
       .map((s) => `<tspan x="${f(s.x)}" y="${f(s.y)}">${escapeXML(s.text)}</tspan>`).join('');
-    if (!box) return defs.join('') + `<text${attrs}>${spans}</text>`;
-    return defs.join('') + `<g${fx}>${layerSVG(box)}<text${attrs.slice(fx.length)}>${spans}</text></g>`;
+    if (!box) return defs.join('') + `<text${fx}${text}>${spans}</text>`;
+    return defs.join('') + `<g${fx}>${layerSVG(box)}<text${text}>${spans}</text></g>`;
   }
 
+  const stroke = (width: number) => {
+    let a = ` ${paintAttr(l.stroke, l.strokeGradient, 'stroke')} stroke-width="${width}"`;
+    if (l.dash.length) a += ` stroke-dasharray="${l.dash.map(f).join(' ')}"`;
+    if (l.lineCap !== 'butt') a += ` stroke-linecap="${l.lineCap}"`;
+    if (l.lineJoin !== 'miter') a += ` stroke-linejoin="${l.lineJoin}"`;
+    return a;
+  };
   const radii = l.kind === 'rect' ? cornerRadii(l) : [];
-  const element =
-    l.kind === 'rect' && radii.some((r) => r !== radii[0]) ? `<path d="${pathData(localShape(l))}"${attrs}/>` // corners SVG's rx can't say
-    : l.kind === 'rect' ? `<rect x="${f(b.x)}" y="${f(b.y)}" width="${f(b.width)}" height="${f(b.height)}"${radii[0] > 0 ? ` rx="${f(radii[0])}"` : ''}${attrs}/>`
-    : l.kind === 'ellipse' ? `<ellipse cx="${f(midX(b))}" cy="${f(midY(b))}" rx="${f(b.width / 2)}" ry="${f(b.height / 2)}"${attrs}/>`
-    : l.kind === 'polygon' ? `<polygon points="${polygonPoints(b, l.sides, l.innerRadius).map((p) => `${f(p.x)},${f(p.y)}`).join(' ')}"${attrs}/>`
-    : `<path d="${pathData(l.subpaths)}"${attrs}${l.evenOdd ? ' fill-rule="evenodd"' : ''}/>`;
-  return defs.join('') + element;
+  const shape = (a: string) =>
+    l.kind === 'rect' && radii.some((r) => r !== radii[0]) ? `<path d="${pathData(localShape(l))}"${a}/>` // corners SVG's rx can't say
+    : l.kind === 'rect' ? `<rect x="${f(b.x)}" y="${f(b.y)}" width="${f(b.width)}" height="${f(b.height)}"${radii[0] > 0 ? ` rx="${f(radii[0])}"` : ''}${a}/>`
+    : l.kind === 'ellipse' ? `<ellipse cx="${f(midX(b))}" cy="${f(midY(b))}" rx="${f(b.width / 2)}" ry="${f(b.height / 2)}"${a}/>`
+    : l.kind === 'polygon' ? `<polygon points="${polygonPoints(b, l.sides, l.innerRadius).map((p) => `${f(p.x)},${f(p.y)}`).join(' ')}"${a}/>`
+    : `<path d="${pathData(l.subpaths)}"${a}${l.evenOdd ? ' fill-rule="evenodd"' : ''}/>`;
+
+  const border = effectiveBorderPosition(l);
+  if (border === 'center' || !hasVisibleStroke(l)) return defs.join('') + shape(`${fx}${fill}${stroke(l.strokeWidth)}${rotate}`);
+  // Inside/outside border, as LayerView draws it: the fill, then the border at twice the width clipped to the shape
+  // (inside) or to its outside. The outside is a clipPath (a frame around the shape, the shape cut out by evenodd)
+  // rather than LayerView's mask, which svg2pdf.js (PDF export) can't draw. Import reads `data-border` back as one layer.
+  // ponytail: a nonzero shape whose subpaths overlap gets its overlaps cut out of the outside too; mask it if that shows up
+  const d = pathData(localShape(l)), cid = `${border}-${key}`;
+  if (border === 'inside') defs.push(`<clipPath id="${cid}"><path d="${d}"${l.evenOdd ? ' clip-rule="evenodd"' : ''}/></clipPath>`);
+  else {
+    const m = inset(b, -l.strokeWidth * 10 - 1); // as LayerView: room for miter joins
+    defs.push(`<clipPath id="${cid}"><path d="M${f(m.x)},${f(m.y)}H${f(m.x + m.width)}V${f(m.y + m.height)}H${f(m.x)}Z${d}" clip-rule="evenodd"/></clipPath>`);
+  }
+  return defs.join('') + `<g${fx}${rotate} data-border="${border}">${shape(`${fill} stroke="none"`)}${shape(` fill="none"${stroke(l.strokeWidth * 2)} clip-path="url(#${cid})"`)}</g>`;
 }
 
 /** userSpaceOnUse gradient in the element's own coordinates (the layer's local space). */

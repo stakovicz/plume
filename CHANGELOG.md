@@ -1,5 +1,13 @@
 # Changelog
 
+## Non publié
+
+### Corrections
+
+- **Export** : les bordures intérieures et extérieures s'exportent comme elles s'affichent (PDF, SVG, PNG, JPG et
+  copie en SVG). Elles sortaient centrées, décalées de la moitié de leur épaisseur, et pouvaient recouvrir les formes
+  voisines. Un SVG exporté par Plume se rouvre avec la même position de bordure.
+
 ## 0.7.0 — 2026-12-09
 
 ### Ajouts
