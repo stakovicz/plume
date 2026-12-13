@@ -109,6 +109,58 @@ describe('svg', () => {
   });
 });
 
+describe('CSS <style>', () => {
+  const svg = (css: string, body: string) => content(`<svg xmlns="http://www.w3.org/2000/svg"><style>${css}</style>${body}</svg>`);
+
+  test('class, id and element rules apply, as an Illustrator export writes them', () => {
+    const [a, b, c] = svg('.st0{fill:#E33;stroke:#222;stroke-width:4} #two{fill:#00F} ellipse{fill:#0F0}',
+      '<rect class="st0" width="10" height="10"/><rect id="two" width="10" height="10"/><ellipse rx="5" ry="5"/>');
+    expect(hex(a.fill)).toBe('#EE3333');
+    expect(hex(a.stroke)).toBe('#222222');
+    expect(a.strokeWidth).toBe(4);
+    expect(hex(b.fill)).toBe('#0000FF');
+    expect(hex(c.fill)).toBe('#00FF00');
+  });
+
+  test('cascade: specificity, then order; presentation attributes lose, style="" wins, !important wins over it', () => {
+    const [a, b, c, d] = svg('#x{fill:#00F} .a{fill:#F00} .a{fill:#0F0} rect.b{fill:#FF0} .b{fill:#F0F} .imp{fill:#0FF !important}',
+      `<rect id="x" class="a" fill="#000" width="1" height="1"/><rect class="a" fill="#000" width="1" height="1"/>
+       <rect class="b" style="fill:#123456" width="1" height="1"/><rect class="imp" style="fill:#123456" width="1" height="1"/>`);
+    expect(hex(a.fill)).toBe('#0000FF'); // id beats class
+    expect(hex(b.fill)).toBe('#00FF00'); // the later of two equal rules, over the attribute
+    expect(hex(c.fill)).toBe('#123456'); // style="" over rect.b
+    expect(hex(d.fill)).toBe('#00FFFF'); // !important over style=""
+  });
+
+  test('several classes, selector lists, descendants, inherited by children', () => {
+    const [a, b, g] = svg('.red, .other{fill:#F00} .red.thick{stroke-width:9} .box rect{stroke:#00F} .group{fill:#0F0}',
+      '<rect class="red thick" width="1" height="1"/><rect class="other" width="1" height="1"/><g class="box group"><rect width="1" height="1"/><rect width="1" height="1"/></g>');
+    expect(hex(a.fill)).toBe('#FF0000');
+    expect(a.strokeWidth).toBe(9);
+    expect(hex(b.fill)).toBe('#FF0000');
+    expect(hex(g.children[0].stroke)).toBe('#0000FF');
+    expect(hex(g.children[0].fill)).toBe('#00FF00'); // fill inherited from the group's rule
+  });
+
+  test('CDATA, comments, at-rules and unknown selectors are tolerated', () => {
+    const [a] = svg('<![CDATA[ /* colors */ @import url(x.css); @media print { .a{fill:#000} } @font-face{font-family:X} .a::after{fill:#000} :nonsense(.a){fill:#000} .a{fill:#F00} ]]>',
+      '<rect class="a" width="1" height="1"/>');
+    expect(hex(a.fill)).toBe('#FF0000');
+  });
+
+  test('gradient stops, hidden elements and text take their style from rules too', () => {
+    const [shape, text] = svg('.s0{stop-color:#F00} .s1{stop-color:#00F;stop-opacity:.5} .off{display:none} .t{font-family:Inter;font-size:20px;font-weight:bold;fill:#0F0}',
+      `<defs><linearGradient id="g"><stop class="s0" offset="0"/><stop class="s1" offset="1"/></linearGradient></defs>
+       <rect fill="url(#g)" class="off" width="1" height="1"/><text class="t" x="0" y="20">Hi</text>`);
+    expect(shape.fillGradient!.stops.map((s) => hex(s.color))).toEqual(['#FF0000', '#0000FF']);
+    expect(shape.fillGradient!.stops[1].color.a).toBe(0.5);
+    expect(shape.hidden).toBe(true);
+    expect(text.text!.font).toBe('Inter');
+    expect(text.text!.weight).toBe(700);
+    expect(hex(text.fill)).toBe('#00FF00');
+  });
+});
+
 describe('effects', () => {
   test('linear gradient in bounding box units', () => {
     const l = content(`<svg><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/><stop offset="100%" stop-color="#00f" stop-opacity=".5"/></linearGradient></defs>
