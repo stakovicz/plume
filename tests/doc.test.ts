@@ -215,6 +215,26 @@ describe('combine', () => {
     expect(d.canUndo).toBe(false);
   });
 
+  test('a layer with a border and no fill counts as its border, as if outlined', () => {
+    const d = overlapping();
+    const RED = { r: 1, g: 0, b: 0, a: 1 };
+    for (const l of d.layers.slice(0, 2)) Object.assign(l, { fill: { ...BLACK, a: 0 }, stroke: RED, strokeWidth: 2 });
+    d.combine('union');
+    const r = d.layers[0];
+    expect(nearRect(bounds(r), { x: -1, y: -1, width: 17, height: 12 })).toBe(true); // the borders' outer edge
+    expect(r.subpaths.length).toBe(4); // outer contour + three holes (a, b, their overlap)
+    expect(r.fill).toEqual(RED);
+    expect(r.strokeWidth).toBe(0);
+  });
+
+  test('a filled layer still counts by its fill, its border reapplied to the result', () => {
+    const d = overlapping();
+    d.layers[0].strokeWidth = 4;
+    d.combine('union');
+    expect(nearRect(bounds(d.layers[0]), { x: 0, y: 0, width: 15, height: 10 })).toBe(true);
+    expect(d.layers[0].strokeWidth).toBe(4);
+  });
+
   test('rotation is baked into the result', () => {
     const d = overlapping();
     d.layers[0].rotation = Math.PI / 4;
