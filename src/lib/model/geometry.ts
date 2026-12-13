@@ -151,6 +151,30 @@ export function pathBounds(subpaths: Subpath[]): Rect | null {
   return rectOf(pts);
 }
 
+/** Distance from `q` to the outline of `subpaths`; open subpaths stay open (unlike pathContains).
+ *  ponytail: curves flattened to 32 lines each, as in pathContains; joins count as round (a long miter's tip is missed). */
+export function pathDistance(subpaths: Subpath[], q: Pt): number {
+  const toSegment = (a: Pt, b: Pt) => {
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    const t = len > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / len)) : 0;
+    return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+  };
+  let best = Infinity;
+  for (const s of subpaths) {
+    if (!s.nodes.length) continue;
+    let a = s.nodes[0].p;
+    best = Math.min(best, dist(a, q));
+    for (const b of segments(s)) {
+      for (let i = 1; i <= 32; i++) {
+        const c = cubicPoint(b, i / 32);
+        best = Math.min(best, toSegment(a, c));
+        a = c;
+      }
+    }
+  }
+  return best;
+}
+
 /** Fill hit test; open subpaths are implicitly closed, as when filling.
  *  ponytail: curves flattened to 32 lines each, exact enough for picking; refine if precision matters. */
 export function pathContains(subpaths: Subpath[], q: Pt, evenOdd: boolean): boolean {

@@ -4,6 +4,9 @@
 
 ### Corrections
 
+- **Sélection au clic** : un calque se sélectionne sur ce qui est dessiné (son fond, sa bordure sur toute son épaisseur,
+  à sa position intérieure, centrée ou extérieure), plus dans le vide de sa boîte englobante. Un trait ou une forme
+  sans fond ne cache plus ce qui est dessous ; un trait fin reste facile à attraper, à quelques pixels près.
 - **Export** : les bordures intérieures et extérieures s'exportent comme elles s'affichent (PDF, SVG, PNG, JPG et
   copie en SVG). Elles sortaient centrées, décalées de la moitié de leur épaisseur, et pouvaient recouvrir les formes
   voisines. Un SVG exporté par Plume se rouvre avec la même position de bordure.

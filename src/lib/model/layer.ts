@@ -1,6 +1,6 @@
 import {
   type Affine, type Pt, type Rect, type Subpath, IDENTITY, apply, inset, invert, mapSubpaths, midX, midY, node,
-  pathBounds, pathContains, pt, rectCenter, rectContains, rectOf, rotateAround, sub, union,
+  pathBounds, pathContains, pathDistance, pt, rectCenter, rectContains, rectOf, rotateAround, sub, union,
 } from './geometry';
 import { type RGBA, BLACK, GRAY } from './color';
 import { type GradientFill, type Shadow, mapGradient } from './effects';
@@ -236,15 +236,25 @@ export function localDelta(l: Layer, d: Pt): Pt {
   return pt(d.x * cs + d.y * sn, -d.x * sn + d.y * cs);
 }
 
-/** Canvas picking, `p` in document space. Hidden layers are never hit (they stay selectable from the list). */
+/** Canvas picking, `p` in document space: the fill, or the border as drawn (its width and position), or within `tol`
+ *  of the outline, so a thin line or an unfilled shape is picked on its outline and not across its bounding box.
+ *  Text and images: their box. Outside the layer's clip: not hit. Hidden layers are never hit (they stay selectable from the list). */
 export function hit(l: Layer, p: Pt, tol: number): boolean {
   if (l.hidden) return false;
+  if (l.clip.length && !pathContains(l.clip, toLocal(l, p), false)) return false; // drawn clipped (nonzero, as LayerView)
   if (l.kind === 'group') return l.children.some((c) => hit(c, p, tol));
   if (l.kind === 'artboard') return rectContains(localBounds(l), p) && l.children.some((c) => hit(c, p, tol)); // content is clipped; the background is picked by its name
   const q = toLocal(l, p);
-  const near = rectContains(inset(localBounds(l), -tol), q); // cheap rejection before flattening curves
+  const w = hasVisibleStroke(l) ? l.strokeWidth : 0, position = effectiveBorderPosition(l);
+  const reach = Math.max(position === 'center' ? w / 2 : w, tol);
+  const near = rectContains(inset(localBounds(l), -reach), q); // cheap rejection before flattening curves
   if (l.kind === 'text' || l.kind === 'image' || !near) return near; // text: the box, not just the glyphs
-  return l.fill.a > 0 ? pathContains(localShape(l), q, l.evenOdd) : near;
+  const shape = localShape(l), inside = pathContains(shape, q, l.evenOdd);
+  if (inside && (l.fill.a > 0 || l.fillGradient != null)) return true;
+  const d = pathDistance(shape, q);
+  if (d <= tol) return true;
+  if (position === 'center') return d <= w / 2;
+  return d <= w && inside === (position === 'inside');
 }
 
 // MARK: Border

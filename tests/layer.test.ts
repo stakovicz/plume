@@ -145,6 +145,45 @@ describe('layer', () => {
     expect(Math.abs(localBounds(wider).width - 20)).toBeLessThan(1e-6);
   });
 
+  test('picked on the outline as drawn, not across the bounding box', () => {
+    const black = { r: 0, g: 0, b: 0, a: 1 }, none = { r: 0, g: 0, b: 0, a: 0 };
+    const open = (...ps: ReturnType<typeof pt>[]) => ({ closed: false, nodes: ps.map(node) });
+    // a diagonal line: on it, or within tol, but not in the middle of its box
+    const line = { ...newLayer('l', 'path', []), subpaths: [open(pt(0, 0), pt(100, 100))], fill: none, stroke: black, strokeWidth: 2 };
+    expect(hit(line, pt(50, 50), 0)).toBe(true);
+    expect(hit(line, pt(53, 50), 3)).toBe(true); // ≈ 2.1 away: within tol
+    expect(hit(line, pt(80, 20), 3)).toBe(false);
+    // a thick line: its whole width
+    expect(hit({ ...line, strokeWidth: 20 }, pt(56, 50), 0)).toBe(true); // ≈ 4.2 away, half width 10
+    // an unfilled rectangle: its edge, not its middle; no border at all: still its edge, within tol
+    const frame = { ...rect(0, 0, 100, 100), fill: none, stroke: black, strokeWidth: 4 };
+    expect(hit(frame, pt(1, 50), 0)).toBe(true);
+    expect(hit(frame, pt(50, 50), 3)).toBe(false);
+    expect(hit({ ...frame, strokeWidth: 0 }, pt(2, 50), 3)).toBe(true);
+    expect(hit({ ...frame, strokeWidth: 0 }, pt(50, 50), 3)).toBe(false);
+    // filled with a border: the outer half of a centered border, the whole of an outside one, not past it
+    const filled = { ...frame, fill: black, strokeWidth: 10 };
+    expect(hit(filled, pt(-4, 50), 0)).toBe(true);
+    expect(hit(filled, pt(-6, 50), 0)).toBe(false);
+    expect(hit({ ...filled, borderPosition: 'outside' as const }, pt(-9, 50), 0)).toBe(true);
+    expect(hit({ ...filled, borderPosition: 'outside' as const }, pt(-11, 50), 0)).toBe(false);
+    expect(hit({ ...filled, borderPosition: 'inside' as const }, pt(-4, 50), 0)).toBe(false); // nothing drawn out there
+    // an inside border on an unfilled shape: inside only
+    const ring = { ...frame, strokeWidth: 10, borderPosition: 'inside' as const };
+    expect(hit(ring, pt(8, 50), 0)).toBe(true);
+    expect(hit(ring, pt(-4, 50), 0)).toBe(false);
+    // rotated: the line turns with the layer
+    const turned = { ...line, subpaths: [open(pt(0, 50), pt(100, 50))], rotation: Math.PI / 2 };
+    expect(hit(turned, pt(50, 10), 1)).toBe(true);
+    expect(hit(turned, pt(10, 50), 1)).toBe(false);
+  });
+
+  test('not picked outside its clip', () => {
+    const l = { ...rect(0, 0, 100, 100), clip: [{ closed: true, nodes: [pt(0, 0), pt(50, 0), pt(50, 100), pt(0, 100)].map(node) }] };
+    expect(hit(l, pt(25, 50), 0)).toBe(true);
+    expect(hit(l, pt(75, 50), 0)).toBe(false);
+  });
+
   test('hidden is not pickable, locked is', () => {
     expect(hit({ ...rect(0, 0, 10, 10), hidden: true }, pt(5, 5), 1)).toBe(false);
     expect(hit({ ...rect(0, 0, 10, 10), locked: true }, pt(5, 5), 1)).toBe(true); // locked: selectable, just inert
