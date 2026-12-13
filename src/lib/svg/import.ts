@@ -8,6 +8,7 @@ import { DEFAULT_TEXT, TEXT_ALIGNS, fitted, firstBaseline } from '#lib/model/tex
 import { defaultColumns, defaultGrid } from '#lib/model/grid';
 import { number, parsePath, shapeData, tokens } from '#lib/model/path-data';
 import { paint, parseTransform, strict } from './syntax';
+import { type Sheet, declarations, parseCSS, sheetFor } from './css';
 
 /** Turns an SVG into layers. The XML becomes a plain element tree (so `<use>`, masks and gradients
  *  can be referenced before they're defined), then tree → layers. Shapes become Bézier paths, `<g>`
@@ -16,18 +17,21 @@ import { paint, parseTransform, strict } from './syntax';
  *  The root's viewBox (else its width/height, else the content's bounds) becomes an artboard named `name`
  *  holding everything,
  *  unless the file already has artboards (`<g data-artboard>`, our own export), which come back as such.
+ *  Style, in CSS order: inherited < presentation attributes < `<style>` rules (by specificity) < `style=""` < `!important`.
  *  Text: one layer per <text>, a line per positioned <tspan>; one style (the <text>'s).
  *  Images: PNG/JPEG/WebP/GIF embedded as `data:` URLs (`preserveAspectRatio` other than none: centered, meet).
- *  ponytail: no textPath, per-span styles, patterns, linked image files, CSS <style>, other filter effects, luminance masks (a mask's
+ *  ponytail: no textPath, per-span styles, patterns, linked image files, other filter effects, luminance masks (a mask's
  *  shapes act as a clip) or compact arc flags ("a1 1 0 011 1"); add when real files need them. */
 
-type El = { name: string; attrs: Record<string, string>; children: El[]; text: string };
+/** `sheet`: what the document's `<style>` rules give the element. */
+type El = { name: string; attrs: Record<string, string>; children: El[]; text: string; sheet?: Sheet };
 
-function tree(e: Element): El {
+function tree(e: Element, rules: ReturnType<typeof parseCSS>): El {
   return {
     name: e.localName,
     attrs: Object.fromEntries([...e.attributes].map((a) => [a.name, a.value])),
-    children: [...e.children].map(tree),
+    children: [...e.children].map((c) => tree(c, rules)),
+    sheet: rules.length ? sheetFor(e, rules) : undefined,
     text: e.localName === 'text' || e.localName === 'tspan' ? (e.textContent ?? '') : '',
   };
 }
@@ -38,7 +42,8 @@ export function importSVG(text: string, name = L('Artboard')): Layer[] {
   if (dom.getElementsByTagName('parsererror').length) dom = new DOMParser().parseFromString(text, 'text/html');
   const svg = dom.querySelector('svg');
   if (!svg) throw new Error('Not an SVG file');
-  const root: El = { name: '#document', attrs: {}, children: [tree(svg)], text: '' };
+  const rules = [...svg.querySelectorAll('style')].flatMap((s) => parseCSS(s.textContent ?? ''));
+  const root: El = { name: '#document', attrs: {}, children: [tree(svg, rules)], text: '' };
   const layers = new Builder(root).layers(root.children, {}, IDENTITY);
   if (!layers.length || layers.some((l) => l.kind === 'artboard')) return layers;
   const frame = viewport(root.children[0].attrs) ?? layers.reduce<Rect | null>((r, l) => union(r, bounds(l)), null);
@@ -193,11 +198,8 @@ class Builder {
 
   computedStyle(e: El, parent: Style): Style {
     const style: Style = Object.fromEntries(Object.entries(parent).filter(([k]) => INHERITED.has(k)));
-    Object.assign(style, e.attrs);
-    for (const decl of (e.attrs.style ?? '').split(';')) {
-      const i = decl.indexOf(':');
-      if (i > 0) style[decl.slice(0, i).trim()] = decl.slice(i + 1).trim();
-    }
+    const inline = declarations(e.attrs.style ?? '');
+    Object.assign(style, e.attrs, e.sheet?.normal, inline.normal, e.sheet?.important, inline.important);
     return style;
   }
 
