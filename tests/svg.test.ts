@@ -70,7 +70,7 @@ describe('svg', () => {
       newLayer('y', 'polygon', [pt(0, 30), pt(50, 70)], { sides: 6, innerRadius: 0.4 }),
     ];
     expect(layerSVG(layers[3])).toMatch(/^<polygon points="25(\.0+)?,30(\.0+)? /);
-    const back = content(`<svg>${layers.map(layerSVG).join('')}</svg>`);
+    const back = content(`<svg>${layers.map((l) => layerSVG(l)).join('')}</svg>`);
     expect(back.length).toBe(layers.length);
     back.forEach((b, i) => expect(nearRect(bounds(b), bounds(layers[i]))).toBe(true));
   });

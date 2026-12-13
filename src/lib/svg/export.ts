@@ -10,7 +10,7 @@ import { layout } from '#lib/model/text';
 
 /** Layer → SVG markup. Gradients, clips and filters are written as <defs> right before the element
  *  that uses them, with ids derived from the layer id. */
-export function layerSVG(l: Layer): string {
+export function layerSVG(l: Layer, outlineText = false): string {
   const b = localBounds(l), key = l.id.slice(0, 8);
   const defs: string[] = [];
   let attrs = '';
@@ -42,11 +42,11 @@ export function layerSVG(l: Layer): string {
     defs.push(`<filter id="fx-${key}" x="-50%" y="-50%" width="200%" height="200%">${prims}</filter>`);
     attrs += ` filter="url(#fx-${key})"`;
   }
-  if (l.kind === 'group') return defs.join('') + `<g${attrs}>${l.children.map(layerSVG).join('')}</g>`;
+  if (l.kind === 'group') return defs.join('') + `<g${attrs}>${l.children.map((c) => layerSVG(c, outlineText)).join('')}</g>`;
   if (l.kind === 'artboard') { // background + content clipped to the frame; import recognizes data-artboard (and its grid settings, never drawn)
     const box = `x="${f(b.x)}" y="${f(b.y)}" width="${f(b.width)}" height="${f(b.height)}"`;
     return defs.join('') + `<g${attrs} data-artboard="${escapeXML(l.name)}"${l.grid ? ` data-grid="${escapeXML(JSON.stringify(l.grid))}"` : ''}${l.columns ? ` data-columns="${escapeXML(JSON.stringify(l.columns))}"` : ''}><clipPath id="ab-${key}"><rect ${box}/></clipPath>` +
-      `<rect ${box} ${paintAttr(l.fill, l.fillGradient, 'fill')}/><g clip-path="url(#ab-${key})">${l.children.map(layerSVG).join('')}</g></g>`;
+      `<rect ${box} ${paintAttr(l.fill, l.fillGradient, 'fill')}/><g clip-path="url(#ab-${key})">${l.children.map((c) => layerSVG(c, outlineText)).join('')}</g></g>`;
   }
 
   if (l.image) { // embedded, so the SVG stands alone; mirrored about its center, inside the rotation
@@ -64,6 +64,11 @@ export function layerSVG(l: Layer): string {
   const fill = ` ${paintAttr(l.fill, l.fillGradient, 'fill')}`;
   const rotate = l.rotation !== 0 ? ` transform="rotate(${f((l.rotation * 180) / Math.PI)} ${f(midX(b))} ${f(midY(b))})"` : '';
 
+  const glyphs = l.text && outlineText ? localShape(l) : []; // empty before the fonts are loaded: stays text
+  if (glyphs.length) { // the glyphs as one path, as drawn: no font needed to show it
+    const box = textBox(l), path = (a: string) => `<path${a} d="${pathData(glyphs)}"${fill}${rotate}/>`;
+    return defs.join('') + (box ? `<g${fx}>${layerSVG(box)}${path('')}</g>` : path(fx));
+  }
   if (l.text) { // one <tspan> per line as laid out here (per word when justified), so wrapping looks the same in any viewer
     const t = l.text, anchor = { left: 'start', center: 'middle', right: 'end', justify: 'start' }[t.align];
     const box = textBox(l); // a text's border is its box's
@@ -117,13 +122,15 @@ export function gradientDef(g: GradientFill, id: string): string {
 
 const escapeXML = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** A standalone SVG whose canvas is `frame` (document units, 1 unit = 1 px), with its size: what PNG/JPG/PDF rasterize or lay out. */
-export type Framed = { svg: string; width: number; height: number };
+/** A standalone SVG whose canvas is `frame` (document units, 1 unit = 1 px), with its size: what PNG/JPG/PDF rasterize or lay out.
+ *  `outlined`: the same SVG with text as glyph outlines (what PDF lays out: exact type, no font to embed). */
+export type Framed = { svg: string; width: number; height: number; outlined?: () => string };
 
-function framed(body: string, b: Rect): Framed {
+function framed(body: (outlineText: boolean) => string, b: Rect): Framed {
   const n = (v: number) => +v.toFixed(2);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(b.x)} ${n(b.y)} ${n(b.width)} ${n(b.height)}" width="${n(b.width)}" height="${n(b.height)}">\n${body}\n</svg>\n`;
-  return { svg, width: b.width, height: b.height };
+  const svg = (outlineText: boolean) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(b.x)} ${n(b.y)} ${n(b.width)} ${n(b.height)}" width="${n(b.width)}" height="${n(b.height)}">\n${body(outlineText)}\n</svg>\n`;
+  return { svg: svg(false), width: b.width, height: b.height, outlined: () => svg(true) };
 }
 
 /** `ls` without its hidden layers, at any depth (groups left empty go too): exports leave them out. */
@@ -132,17 +139,17 @@ const shown = (ls: Layer[]): Layer[] => ls.filter((l) => !l.hidden)
   .filter((l) => l.kind !== 'group' || l.children.length);
 
 /** One artboard (exported even when hidden itself): its frame is the canvas. */
-export const framedArtboard = (a: Layer) => framed('  ' + layerSVG({ ...a, hidden: false, children: shown(a.children) }), localBounds(a));
+export const framedArtboard = (a: Layer) => framed((o) => '  ' + layerSVG({ ...a, hidden: false, children: shown(a.children) }, o), localBounds(a));
 
 /** Visible layers on a canvas fitted to their bounds, plus `padding` all round. */
 export function framedLayers(layers: Layer[], padding = 0): Framed {
   layers = shown(layers);
   const u = layers.reduce<Rect | null>((r, l) => union(r, bounds(l)), null);
-  return framed(layers.map((l) => '  ' + layerSVG(l)).join('\n'), u ? inset(u, -padding) : { x: 0, y: 0, width: 100, height: 100 });
+  return framed((o) => layers.map((l) => '  ' + layerSVG(l, o)).join('\n'), u ? inset(u, -padding) : { x: 0, y: 0, width: 100, height: 100 });
 }
 
 /** Layers on the canvas `frame`, as they sit there: what the eyedropper reads a pixel of. */
-export const framedRegion = (layers: Layer[], frame: Rect) => framed(layers.map((l) => '  ' + layerSVG(l)).join('\n'), frame);
+export const framedRegion = (layers: Layer[], frame: Rect) => framed((o) => layers.map((l) => '  ' + layerSVG(l, o)).join('\n'), frame);
 
 export const artboardSVG = (a: Layer) => framedArtboard(a).svg;
 export const documentSVG = (layers: Layer[]) => framedLayers(layers, 10).svg;
