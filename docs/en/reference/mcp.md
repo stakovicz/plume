@@ -23,6 +23,9 @@ agent](../guides/mcp.md).
 - Locked layers (or layers in a locked group) are refused, by name.
 - Changes are refused while the user is typing a text, editing points, drawing with the pen, dragging or renaming a
   layer; reading still works.
+- The `instructions` ask the agent to change the document only through these tools, never by writing the `.plm` or
+  `.svg` file itself: the window would not see it, and the next save would overwrite it. To really prevent it:
+  [Forbid the assistant to write the files](../guides/mcp.md#forbid-the-assistant-to-write-the-files-claude-code).
 
 ## Tools
 

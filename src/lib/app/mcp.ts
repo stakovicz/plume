@@ -26,6 +26,8 @@ export const INSTRUCTIONS = `Plume is a vector editor; these tools read and edit
 - To draw, write SVG and pass it to add_svg: it becomes editable layers. Then adjust with update_layers and arrange.
 - Every edit is one undo step for the user (Edit › Undo). Locked layers can't be changed: ask the user to unlock them.
 - Edits are refused while the user is typing text, editing points or drawing with the pen: ask them to finish (Esc).
+- Change the document only through these tools: never write its .plm or .svg file yourself. The window would not show it,
+  and the user's next save would overwrite it.
 - export hands you a file (SVG, PNG, JPG, PDF) to write with your own tools, or opens Plume's save dialog (ask: true).
   save writes the open .plm file, only if the user saved it before; Plume never writes anywhere else on its own.`;
 

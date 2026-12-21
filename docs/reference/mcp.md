@@ -23,6 +23,9 @@ IA](../guides/mcp.md).
 - Les calques verrouillés (ou dans un groupe verrouillé) sont refusés, avec leur nom.
 - Les modifications sont refusées tant que l'utilisateur tape un texte, modifie des points, dessine à la plume,
   fait glisser ou renomme un calque ; la lecture reste possible.
+- Les `instructions` demandent à l'agent de ne modifier le document que par ces outils, jamais en écrivant lui-même
+  le fichier `.plm` ou `.svg` : la fenêtre ne le verrait pas, et le prochain enregistrement l'écraserait. Pour l'en
+  empêcher vraiment : [Interdire à l'assistant d'écrire les fichiers](../guides/mcp.md#interdire-à-lassistant-décrire-les-fichiers-claude-code).
 
 ## Outils
 

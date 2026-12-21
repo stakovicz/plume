@@ -154,6 +154,12 @@ document confidentiel si votre assistant fonctionne en ligne.
 
 **L'assistant dit que Plume n'a pas répondu** (« did not answer within 30 s ») : une fenêtre attend sans doute votre réponse dans Plume (enregistrement, export). Fermez-la et redemandez.
 
+**L'assistant dit avoir modifié le dessin, mais rien ne change dans Plume** : il a sans doute écrit le fichier sur le
+disque au lieu de passer par Plume ; la fenêtre ne le voit pas, et votre prochain enregistrement effacera ses
+modifications. Demandez-lui de refaire la modification avec les outils Plume, ou interdisez-lui d'écrire ces
+fichiers (voir [plus bas](#interdire-à-lassistant-décrire-les-fichiers-claude-code)). Vérifiez aussi qu'un seul Plume
+est ouvert : avec deux, l'assistant parle à celui qui a activé son serveur en dernier.
+
 **Plume affiche « Impossible de démarrer le serveur MCP »** : le message donne la cause, par exemple un dossier de réglages inaccessible.
 
 **Claude Desktop n'affiche pas Plume** : vérifiez que le fichier de configuration est du JSON valide (une virgule en trop suffit à tout bloquer) et que
@@ -181,6 +187,23 @@ Les variables comme `%LOCALAPPDATA%` ne fonctionnent pas dans ces fichiers : éc
 - Cursor : placez le bloc dans `.cursor/mcp.json` à la racine du projet.
 
 Le chemin de Plume doit alors être le même pour tous, ce qui est le cas sur macOS et Linux.
+
+### Interdire à l'assistant d'écrire les fichiers (Claude Code)
+
+Plume demande à l'assistant de ne modifier le dessin que par ses outils, mais ne peut pas l'y obliger. Dans Claude
+Code, ces règles, dans `.claude/settings.json` (le projet) ou `~/.claude/settings.json` (tous vos projets), lui
+interdisent de modifier les fichiers Plume et SVG :
+
+```json
+{
+  "permissions": {
+    "deny": ["Edit(**/*.plm)", "Write(**/*.plm)", "Edit(**/*.svg)", "Write(**/*.svg)"]
+  }
+}
+```
+
+Elles ne couvrent pas les commandes du terminal (un script peut encore écrire un fichier) : laissez Claude Code vous
+demander l'autorisation avant chacune, comme il le fait par défaut.
 
 ### Emplacements des fichiers de configuration
 
