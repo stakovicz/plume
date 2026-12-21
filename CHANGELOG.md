@@ -2,6 +2,12 @@
 
 ## Non publié
 
+### Changements
+
+- **Serveur MCP** : l'assistant est prié de ne modifier le dessin que par les outils de Plume, jamais en écrivant
+  lui-même le fichier `.plm` ou `.svg` (la fenêtre ne le voyait pas, et l'enregistrement suivant l'écrasait). Le guide
+  MCP explique comment le lui interdire dans Claude Code.
+
 ### Corrections
 
 - **Export PDF** : le texte est exporté en contours vectoriels, exactement comme il s'affiche (graisses, polices .otf,

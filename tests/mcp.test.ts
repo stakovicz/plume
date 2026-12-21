@@ -37,6 +37,7 @@ describe('mcp', () => {
     expect(r.result.protocolVersion).toBe('2025-03-26');
     expect(r.result.capabilities).toEqual({ tools: {} });
     expect(r.result.instructions).toBe(INSTRUCTIONS);
+    expect(INSTRUCTIONS).toMatch(/only through these tools: never write its \.plm or \.svg file yourself/);
     const unknown = (await handle(new Doc(), request('initialize', { protocolVersion: '1999-01-01' }), host)) as { result: Record<string, any> };
     expect(unknown.result.protocolVersion).toBe('2025-06-18');
   });
